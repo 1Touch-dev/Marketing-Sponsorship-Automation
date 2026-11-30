@@ -1,0 +1,42 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { supabaseAdmin } from "@/lib/supabase/server";
+import { resolveTenantId } from "@/lib/tenants/current";
+import { PageHeader } from "@/components/shared/page-header";
+import { loadTestDetail } from "@/lib/email-ab/store";
+import { EmailAbActions } from "@/components/emails/email-ab-actions";
+
+export const dynamic = "force-dynamic";
+
+export default async function EmailAbDetailPage({ params }: { params: { id: string } }) {
+  const tenantId = await resolveTenantId();
+  const detail = await loadTestDetail(supabaseAdmin(), tenantId, params.id);
+  if (!detail) notFound();
+
+  return (
+    <>
+      <PageHeader title={detail.test.name} description="Email A/B test — reply rate primary; two separate approvals." />
+      <p className="mb-4 text-sm">
+        <Link href="/emails/ab" className="text-primary underline-offset-2 hover:underline">
+          ← A/B tests
+        </Link>
+      </p>
+      <EmailAbActions
+        detail={{
+          test: {
+            id: detail.test.id,
+            status: detail.test.status,
+            winner: detail.test.winner,
+            test_approved_at: detail.test.test_approved_at,
+            winner_approved_at: detail.test.winner_approved_at,
+            subject_a: detail.test.subject_a,
+            subject_b: detail.test.subject_b,
+          },
+          counts: detail.counts,
+          metrics: detail.metrics,
+          suggestion: detail.suggestion,
+        }}
+      />
+    </>
+  );
+}

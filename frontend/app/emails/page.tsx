@@ -40,6 +40,12 @@ export default async function EmailsPage({
     <>
       <PageHeader title="Emails" description="Drafts pending approval and sent messages." />
 
+      <p className="mb-4 text-sm">
+        <Link href="/emails/ab" className="text-primary underline-offset-2 hover:underline" data-testid="email-ab-nav">
+          A/B tests
+        </Link>
+      </p>
+
       {/* Filter bar */}
       <form method="GET" className="flex flex-wrap gap-2 mb-4">
         <input

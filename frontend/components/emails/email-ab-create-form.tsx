@@ -1,0 +1,156 @@
+"use client";
+
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
+
+export function EmailAbCreateForm() {
+  const router = useRouter();
+  const [name, setName] = useState("");
+  const [subjectA, setSubjectA] = useState("");
+  const [bodyA, setBodyA] = useState("");
+  const [subjectB, setSubjectB] = useState("");
+  const [bodyB, setBodyB] = useState("");
+  const [percentA, setPercentA] = useState(50);
+  const [holdoutPct, setHoldoutPct] = useState(20);
+  const [paste, setPaste] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function onSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    const recipients = paste
+      .split(/[\n,;]+/)
+      .map((s) => s.trim())
+      .filter(Boolean)
+      .map((email) => ({ email }));
+    if (recipients.length === 0) {
+      setError("Add at least one recipient email (paste list).");
+      return;
+    }
+    setSaving(true);
+    try {
+      const res = await fetch("/api/emails/ab-tests", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name,
+          subject_a: subjectA,
+          body_a: bodyA,
+          subject_b: subjectB,
+          body_b: bodyB,
+          percent_a: percentA,
+          holdout_pct: holdoutPct,
+          recipients,
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError(json.error ?? "Failed to create");
+        return;
+      }
+      router.push(`/emails/ab/${json.data.id}`);
+      router.refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <form onSubmit={onSubmit} className="space-y-4 rounded-lg border bg-card p-4" data-testid="email-ab-create-form">
+      <div>
+        <Label htmlFor="ab-name">Name</Label>
+        <input
+          id="ab-name"
+          className="mt-1 w-full rounded-md border bg-background px-3 py-1.5 text-sm"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          required
+        />
+      </div>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div className="space-y-2">
+          <Label>Variant A subject</Label>
+          <input
+            className="w-full rounded-md border bg-background px-3 py-1.5 text-sm"
+            value={subjectA}
+            onChange={(e) => setSubjectA(e.target.value)}
+            required
+          />
+          <Label>Variant A body (HTML or text)</Label>
+          <textarea
+            className="min-h-[120px] w-full rounded-md border bg-background px-3 py-1.5 text-sm"
+            value={bodyA}
+            onChange={(e) => setBodyA(e.target.value)}
+            required
+          />
+        </div>
+        <div className="space-y-2">
+          <Label>Variant B subject</Label>
+          <input
+            className="w-full rounded-md border bg-background px-3 py-1.5 text-sm"
+            value={subjectB}
+            onChange={(e) => setSubjectB(e.target.value)}
+            required
+          />
+          <Label>Variant B body (HTML or text)</Label>
+          <textarea
+            className="min-h-[120px] w-full rounded-md border bg-background px-3 py-1.5 text-sm"
+            value={bodyB}
+            onChange={(e) => setBodyB(e.target.value)}
+            required
+          />
+        </div>
+      </div>
+      <div className="flex flex-wrap gap-4">
+        <div>
+          <Label htmlFor="pct-a">% A (of test wave)</Label>
+          <input
+            id="pct-a"
+            type="number"
+            min={0}
+            max={100}
+            className="mt-1 w-24 rounded-md border bg-background px-3 py-1.5 text-sm"
+            value={percentA}
+            onChange={(e) => setPercentA(Number(e.target.value))}
+          />
+        </div>
+        <div>
+          <Label htmlFor="holdout">Holdout %</Label>
+          <input
+            id="holdout"
+            type="number"
+            min={0}
+            max={100}
+            className="mt-1 w-24 rounded-md border bg-background px-3 py-1.5 text-sm"
+            value={holdoutPct}
+            onChange={(e) => setHoldoutPct(Number(e.target.value))}
+          />
+        </div>
+      </div>
+      <div>
+        <Label htmlFor="paste">Recipients (one email per line — simulator / throwaways only)</Label>
+        <textarea
+          id="paste"
+          className="mt-1 min-h-[100px] w-full rounded-md border bg-background px-3 py-1.5 text-sm font-mono"
+          value={paste}
+          onChange={(e) => setPaste(e.target.value)}
+          placeholder={"success@simulator.amazonses.com\nbounce@simulator.amazonses.com"}
+          required
+        />
+      </div>
+      {error && (
+        <p className="text-sm text-destructive" role="alert">
+          {error}
+        </p>
+      )}
+      <Button type="submit" disabled={saving} data-testid="email-ab-create-submit">
+        {saving ? "Creating…" : "Create A/B test"}
+      </Button>
+    </form>
+  );
+}
