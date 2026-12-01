@@ -9,14 +9,20 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { db } from "./helpers/fake-db";
-import { materializeEmail, runWaveBatch, STALE_SENDING_MS } from "../lib/email-ab/wave";
+import { materializeEmail, runWaveAll, runWaveBatch, STALE_SENDING_MS } from "../lib/email-ab/wave";
 import {
+  assertCanPickWinner,
   assertCanStop,
   assertIsApprover,
   assertTestWaveSendable,
   assertTestWaveTerminalForWinner,
 } from "../lib/email-ab/guards";
-import { unresolvedExcludingMergeTokens, applyFirstNameMerge } from "../lib/email-ab/merge";
+import {
+  applyFirstNameMerge,
+  FALLBACK_FIRST_NAME,
+  parseRecipientPaste,
+  unresolvedExcludingMergeTokens,
+} from "../lib/email-ab/merge";
 import { computeAbMetrics } from "../lib/email-ab/metrics";
 import type { Actor } from "../lib/identity/actor";
 import type { SendApprovedResult } from "../lib/mail/send-approved";
@@ -286,4 +292,73 @@ test("complaints counted separately from unsubscribes", () => {
 
 test("stale reclaim window constant still 15m", () => {
   assert.equal(STALE_SENDING_MS, 15 * 60 * 1000);
+});
+
+test("pick-winner locked after winner_approved_at", () => {
+  const g = assertCanPickWinner({ winner_approved_at: "2026-01-02T00:00:00Z" });
+  assert.equal(g.ok, false);
+  if (!g.ok) assert.equal(g.code, "winner_locked");
+  assert.equal(assertCanPickWinner({ winner_approved_at: null }).ok, true);
+});
+
+test("parseRecipientPaste supports email and email,FirstName per line", () => {
+  const rows = parseRecipientPaste(
+    "a@t.com,Ana\nb@t.com\tc@wrong\nd@t.com\n",
+  );
+  // "b@t.com\tc@wrong" → email b@t.com, first_name c@wrong (tab sep) — odd but valid parse
+  assert.equal(rows[0].email, "a@t.com");
+  assert.equal(rows[0].first_name, "Ana");
+  assert.equal(rows.find((r) => r.email === "d@t.com")?.first_name, null);
+  const withTab = parseRecipientPaste("x@t.com\tBob");
+  assert.equal(withTab[0].first_name, "Bob");
+});
+
+test("fallback first name is 'there'", () => {
+  assert.equal(FALLBACK_FIRST_NAME, "there");
+  assert.equal(applyFirstNameMerge("Hi {{nome}}", FALLBACK_FIRST_NAME), "Hi there");
+});
+
+test("runWaveAll respects maxSend cap", async () => {
+  const tables: Record<string, any[]> = { emails: [], contacts: [] };
+  const testId = seedTest(tables);
+  tables.email_ab_assignments = Array.from({ length: 5 }, (_, i) => ({
+    id: `a${i}`,
+    tenant_id: T,
+    ab_test_id: testId,
+    email: `${i}@t.com`,
+    variant: i % 2 === 0 ? "A" : "B",
+    wave: "test",
+    status: "queued",
+    attempt_count: 0,
+    created_at: `2026-01-01T00:00:0${i}Z`,
+  }));
+  const sb = db(tables);
+  let sends = 0;
+  const summary = await runWaveAll({
+    sb,
+    tenantId: T,
+    testId,
+    wave: "test",
+    actor,
+    actorUserId: "u1",
+    actorEmail: "admin@club.com",
+    appUrl: "https://app.test",
+    limit: 10,
+    maxSend: 2,
+    sendFn: async () => {
+      sends += 1;
+      return {
+        ok: true,
+        data: null,
+        provider_message_id: `m-${sends}`,
+        provider_message_id_raw: null,
+        pipedrive_activity_id: null,
+        pipedrive_warning: null,
+        delivery: null,
+      };
+    },
+  });
+  assert.equal(summary.attempted, 2);
+  assert.equal(summary.capped, true);
+  assert.ok(summary.remaining_queued >= 3);
 });

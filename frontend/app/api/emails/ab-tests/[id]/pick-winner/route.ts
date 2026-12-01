@@ -4,7 +4,7 @@ import { supabaseAdmin } from "@/lib/supabase/server";
 import { requirePermission } from "@/lib/auth/server-permission";
 import { recordAudit } from "@/lib/audit/log";
 import { userActor } from "@/lib/identity/actor";
-import { assertTestWaveTerminalForWinner } from "@/lib/email-ab/guards";
+import { assertCanPickWinner, assertTestWaveTerminalForWinner } from "@/lib/email-ab/guards";
 
 export const runtime = "nodejs";
 
@@ -12,7 +12,7 @@ const schema = z.object({
   winner: z.enum(["A", "B"]),
 });
 
-/** POST — human picks winner only after test wave is terminal. */
+/** POST — human picks winner only after test wave is terminal; locked after winner_approved. */
 export async function POST(req: Request, ctx: { params: { id: string } }) {
   const auth = await requirePermission("send_proposal");
   if ("error" in auth) return auth.error;
@@ -26,11 +26,16 @@ export async function POST(req: Request, ctx: { params: { id: string } }) {
   const sb = supabaseAdmin();
   const { data: test } = await sb
     .from("email_ab_tests")
-    .select("id, status")
+    .select("id, status, winner_approved_at")
     .eq("id", ctx.params.id)
     .eq("tenant_id", auth.user.tenant_id)
     .maybeSingle();
   if (!test) return NextResponse.json({ error: "Not found" }, { status: 404 });
+
+  const locked = assertCanPickWinner(test);
+  if (!locked.ok) {
+    return NextResponse.json({ error: locked.error, code: locked.code }, { status: locked.status });
+  }
 
   const { data: testWave } = await sb
     .from("email_ab_assignments")

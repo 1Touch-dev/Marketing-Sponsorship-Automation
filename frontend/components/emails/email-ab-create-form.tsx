@@ -1,9 +1,14 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
+import {
+  FALLBACK_FIRST_NAME,
+  parseRecipientPaste,
+  textNeedsFirstNameMerge,
+} from "@/lib/email-ab/merge";
 
 export function EmailAbCreateForm() {
   const router = useRouter();
@@ -18,16 +23,18 @@ export function EmailAbCreateForm() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const recipients = useMemo(() => parseRecipientPaste(paste), [paste]);
+  const needsMerge =
+    textNeedsFirstNameMerge(subjectA + bodyA + subjectB + bodyB);
+  const missingNameCount = needsMerge
+    ? recipients.filter((r) => !r.first_name).length
+    : 0;
+
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
-    const recipients = paste
-      .split(/[\n,;]+/)
-      .map((s) => s.trim())
-      .filter(Boolean)
-      .map((email) => ({ email }));
     if (recipients.length === 0) {
-      setError("Add at least one recipient email (paste list).");
+      setError("Add at least one recipient (one email per line, optional ,FirstName).");
       return;
     }
     setSaving(true);
@@ -133,16 +140,27 @@ export function EmailAbCreateForm() {
         </div>
       </div>
       <div>
-        <Label htmlFor="paste">Recipients (one email per line — simulator / throwaways only)</Label>
+        <Label htmlFor="paste">
+          Recipients (one per line: email or email,FirstName — simulator / throwaways only)
+        </Label>
         <textarea
           id="paste"
           className="mt-1 min-h-[100px] w-full rounded-md border bg-background px-3 py-1.5 text-sm font-mono"
           value={paste}
           onChange={(e) => setPaste(e.target.value)}
-          placeholder={"success@simulator.amazonses.com\nbounce@simulator.amazonses.com"}
+          placeholder={"success@simulator.amazonses.com,Ana\nbounce@simulator.amazonses.com"}
           required
         />
       </div>
+      {missingNameCount > 0 && (
+        <p
+          className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900"
+          data-testid="email-ab-firstname-warning"
+        >
+          {missingNameCount} recipient{missingNameCount === 1 ? "" : "s"} have no first name, but variants use{" "}
+          {"{{nome}}"} / [Nome]. They will get “{FALLBACK_FIRST_NAME}”.
+        </p>
+      )}
       {error && (
         <p className="text-sm text-destructive" role="alert">
           {error}

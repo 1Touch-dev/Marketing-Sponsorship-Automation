@@ -3,7 +3,7 @@ import { supabaseAdmin } from "@/lib/supabase/server";
 import { requirePermission } from "@/lib/auth/server-permission";
 import { recordAudit } from "@/lib/audit/log";
 import { userActor } from "@/lib/identity/actor";
-import { gateBatch } from "@/lib/batch/gate";
+import { gateBatch, loadLimits } from "@/lib/batch/gate";
 import { runWaveAll, runWaveBatch, WAVE_BATCH_SIZE } from "@/lib/email-ab/wave";
 import { assertTestWaveSendable } from "@/lib/email-ab/guards";
 import { resolveAppUrl } from "@/lib/url";
@@ -12,7 +12,7 @@ import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 export const runtime = "nodejs";
 export const maxDuration = 300;
 
-/** POST — send test wave batch, or all remaining when ?all=1 / { all: true }. */
+/** POST — send test wave batch, or capped "all remaining" when ?all=1 / { all: true }. */
 export async function POST(req: Request, ctx: { params: { id: string } }) {
   const auth = await requirePermission("send_proposal");
   if ("error" in auth) return auth.error;
@@ -50,7 +50,15 @@ export async function POST(req: Request, ctx: { params: { id: string } }) {
     return NextResponse.json({ error: "No queued test-wave recipients", data: { remaining_queued: 0 } }, { status: 409 });
   }
 
-  const gateItems = sendAll ? Math.min(queuedN, WAVE_BATCH_SIZE) : Math.min(queuedN, WAVE_BATCH_SIZE);
+  const limits = await loadLimits(sb, auth.user.tenant_id);
+  if (!limits.ok) {
+    return NextResponse.json({ error: limits.error }, { status: limits.status });
+  }
+  const maxReview = limits.value.max_review_batch;
+  const gateItems = sendAll
+    ? Math.min(queuedN, maxReview)
+    : Math.min(queuedN, WAVE_BATCH_SIZE, maxReview);
+
   const gate = await gateBatch(sb, auth.user.tenant_id, auth.user.email, {
     kind: "outreach_run",
     items: gateItems,
@@ -71,7 +79,7 @@ export async function POST(req: Request, ctx: { params: { id: string } }) {
   };
 
   const summary = sendAll
-    ? await runWaveAll({ ...base, limit: WAVE_BATCH_SIZE })
+    ? await runWaveAll({ ...base, limit: WAVE_BATCH_SIZE, maxSend: gateItems })
     : await runWaveBatch({ ...base, limit: gateItems });
 
   await recordAudit({
@@ -79,8 +87,8 @@ export async function POST(req: Request, ctx: { params: { id: string } }) {
     entity_type: "email_ab_test",
     entity_id: test.id,
     action: "email_ab.sent",
-    metadata: { wave: "test", all: sendAll, ...summary },
+    metadata: { wave: "test", all: sendAll, cap: gateItems, ...summary },
   });
 
-  return NextResponse.json({ data: summary });
+  return NextResponse.json({ data: { ...summary, cap: gateItems } });
 }

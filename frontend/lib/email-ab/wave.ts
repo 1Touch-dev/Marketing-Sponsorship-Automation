@@ -13,8 +13,10 @@ import type { Actor } from "@/lib/identity/actor";
 import type { AbVariant, AbWave } from "./assign";
 import {
   applyFirstNameMerge,
+  FALLBACK_FIRST_NAME,
   firstNameFromFullName,
   stillHasUnresolvedAfterMerge,
+  textNeedsFirstNameMerge,
 } from "./merge";
 
 type Sb = any;
@@ -170,7 +172,10 @@ export async function materializeEmail(
     opts.test as { subject_a: string; body_a: string; subject_b: string; body_b: string },
     variant,
   );
-  const firstName = await resolveFirstName(sb, opts.tenantId, opts.assignment);
+  let firstName = await resolveFirstName(sb, opts.tenantId, opts.assignment);
+  if (!firstName && (textNeedsFirstNameMerge(raw.subject) || textNeedsFirstNameMerge(raw.body))) {
+    firstName = FALLBACK_FIRST_NAME;
+  }
   let subject = applyFirstNameMerge(raw.subject, firstName);
   let body = applyFirstNameMerge(raw.body, firstName);
   const unresolved = [
@@ -539,9 +544,16 @@ export async function runWaveBatch(opts: {
   return summary;
 }
 
-export async function runWaveAll(opts: Parameters<typeof runWaveBatch>[0] & { maxBatches?: number }) {
+export async function runWaveAll(
+  opts: Parameters<typeof runWaveBatch>[0] & {
+    maxBatches?: number;
+    /** Hard cap on total attempts for this click (e.g. max_review_batch). */
+    maxSend?: number;
+  },
+) {
   const maxBatches = opts.maxBatches ?? 50;
-  const totals: WaveSendSummary & { batches: number } = {
+  const maxSend = opts.maxSend ?? Infinity;
+  const totals: WaveSendSummary & { batches: number; capped: boolean } = {
     attempted: 0,
     sent: 0,
     skipped: 0,
@@ -551,9 +563,16 @@ export async function runWaveAll(opts: Parameters<typeof runWaveBatch>[0] & { ma
     reclaimed: 0,
     remaining_queued: 0,
     batches: 0,
+    capped: false,
   };
   for (let b = 0; b < maxBatches; b++) {
-    const s = await runWaveBatch(opts);
+    const remainingBudget = maxSend - totals.attempted;
+    if (remainingBudget <= 0) {
+      totals.capped = true;
+      break;
+    }
+    const limit = Math.min(opts.limit ?? WAVE_BATCH_SIZE, remainingBudget);
+    const s = await runWaveBatch({ ...opts, limit });
     totals.batches += 1;
     totals.attempted += s.attempted;
     totals.sent += s.sent;
@@ -567,6 +586,10 @@ export async function runWaveAll(opts: Parameters<typeof runWaveBatch>[0] & { ma
       break;
     }
     if (s.remaining_queued === 0 || s.attempted === 0) break;
+    if (totals.attempted >= maxSend) {
+      totals.capped = true;
+      break;
+    }
   }
   return totals;
 }

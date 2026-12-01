@@ -126,7 +126,7 @@ export function EmailAbActions({ detail }: { detail: Detail }) {
         </select>
         <Button
           data-testid="email-ab-pick-winner"
-          disabled={!!busy}
+          disabled={!!busy || !!t.winner_approved_at}
           onClick={() => call("pick-winner", { winner })}
         >
           Pick winner
@@ -163,7 +163,7 @@ export function EmailAbActions({ detail }: { detail: Detail }) {
       )}
       {msg && (
         <p className="text-xs text-muted-foreground" data-testid="email-ab-msg">
-          Progress: {msg}
+          Progress (sent/skipped/failed · remaining · cap): {msg}
         </p>
       )}
     </div>

@@ -52,6 +52,20 @@ export function assertCanStop(test: { status?: string }): { ok: true } | { ok: f
   return { ok: true };
 }
 
+export function assertCanPickWinner(test: {
+  winner_approved_at?: string | null;
+}): { ok: true } | { ok: false; status: number; error: string; code: string } {
+  if (test.winner_approved_at) {
+    return {
+      ok: false,
+      status: 409,
+      error: "Winner wave is already approved; pick-winner is locked.",
+      code: "winner_locked",
+    };
+  }
+  return { ok: true };
+}
+
 export function assertTestWaveTerminalForWinner(
   rows: Array<{ status: string }>,
 ): { ok: true } | { ok: false; status: number; error: string; code: string; remaining?: number } {
