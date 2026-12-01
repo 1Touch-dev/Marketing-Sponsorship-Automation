@@ -10,6 +10,7 @@ export type VariantMetrics = {
   failed: number;
   skipped: number;
   unsubscribed: number;
+  complained: number;
   reply_rate: number | null;
   click_rate: number | null;
   open_rate: number | null; // indicative only
@@ -76,6 +77,7 @@ export function emptyVariant(variant: AbVariant, hasLinks: boolean): VariantMetr
     failed: 0,
     skipped: 0,
     unsubscribed: 0,
+    complained: 0,
     reply_rate: null,
     click_rate: null,
     open_rate: null,
@@ -95,6 +97,7 @@ export function computeAbMetrics(opts: {
   emails: EmailMetricRow[];
   assignments: AssignmentMetricRow[];
   unsubEmailsByVariant?: Partial<Record<AbVariant, Set<string> | string[]>>;
+  complaintEmailsByVariant?: Partial<Record<AbVariant, Set<string> | string[]>>;
   replySyncRan: boolean;
   subjectBodyByVariant?: Partial<Record<AbVariant, { body_html?: string | null; body_text?: string | null }>>;
 }): AbMetricsSummary {
@@ -131,8 +134,9 @@ export function computeAbMetrics(opts: {
 
   for (const v of ["A", "B"] as const) {
     const set = opts.unsubEmailsByVariant?.[v];
-    if (!set) continue;
-    byV[v].unsubscribed = Array.isArray(set) ? set.length : set.size;
+    if (set) byV[v].unsubscribed = Array.isArray(set) ? set.length : set.size;
+    const complaints = opts.complaintEmailsByVariant?.[v];
+    if (complaints) byV[v].complained = Array.isArray(complaints) ? complaints.length : complaints.size;
   }
 
   for (const v of ["A", "B"] as const) {

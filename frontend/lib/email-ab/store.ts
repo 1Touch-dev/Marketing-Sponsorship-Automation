@@ -47,6 +47,8 @@ export async function loadTestDetail(sb: Sb, tenantId: string, testId: string) {
 
   const unsubA = new Set<string>();
   const unsubB = new Set<string>();
+  const complaintA = new Set<string>();
+  const complaintB = new Set<string>();
   const sentRecipients = (emails ?? []).filter(
     (e: { sent_at?: string | null; recipient?: string; ab_variant?: string | null }) =>
       e.sent_at && (e.ab_variant === "A" || e.ab_variant === "B"),
@@ -67,10 +69,15 @@ export async function loadTestDetail(sb: Sb, tenantId: string, testId: string) {
         e.ab_variant,
       ]),
     );
-    for (const s of (supps ?? []) as Array<{ email: string }>) {
+    for (const s of (supps ?? []) as Array<{ email: string; reason_code: string }>) {
       const v = byEmail.get(String(s.email).toLowerCase());
-      if (v === "A") unsubA.add(s.email);
-      if (v === "B") unsubB.add(s.email);
+      if (s.reason_code === "complaint") {
+        if (v === "A") complaintA.add(s.email);
+        if (v === "B") complaintB.add(s.email);
+      } else if (s.reason_code === "asked_to_stop") {
+        if (v === "A") unsubA.add(s.email);
+        if (v === "B") unsubB.add(s.email);
+      }
     }
   }
 
@@ -78,6 +85,7 @@ export async function loadTestDetail(sb: Sb, tenantId: string, testId: string) {
     emails: emails ?? [],
     assignments: assignments ?? [],
     unsubEmailsByVariant: { A: unsubA, B: unsubB },
+    complaintEmailsByVariant: { A: complaintA, B: complaintB },
     replySyncRan,
     subjectBodyByVariant: {
       A: { body_html: test.body_a, body_text: test.body_a },

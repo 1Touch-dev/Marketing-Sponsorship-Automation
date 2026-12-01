@@ -4,6 +4,7 @@ import { supabaseAdmin } from "@/lib/supabase/server";
 import { requirePermission } from "@/lib/auth/server-permission";
 import { recordAudit } from "@/lib/audit/log";
 import { userActor } from "@/lib/identity/actor";
+import { assertTestWaveTerminalForWinner } from "@/lib/email-ab/guards";
 
 export const runtime = "nodejs";
 
@@ -11,7 +12,7 @@ const schema = z.object({
   winner: z.enum(["A", "B"]),
 });
 
-/** POST — human picks winner. Does not send; requires separate approve-winner. */
+/** POST — human picks winner only after test wave is terminal. */
 export async function POST(req: Request, ctx: { params: { id: string } }) {
   const auth = await requirePermission("send_proposal");
   if ("error" in auth) return auth.error;
@@ -30,6 +31,21 @@ export async function POST(req: Request, ctx: { params: { id: string } }) {
     .eq("tenant_id", auth.user.tenant_id)
     .maybeSingle();
   if (!test) return NextResponse.json({ error: "Not found" }, { status: 404 });
+
+  const { data: testWave } = await sb
+    .from("email_ab_assignments")
+    .select("id, status")
+    .eq("ab_test_id", test.id)
+    .eq("wave", "test");
+
+  const rows = testWave ?? [];
+  const terminal = assertTestWaveTerminalForWinner(rows);
+  if (!terminal.ok) {
+    return NextResponse.json(
+      { error: terminal.error, code: terminal.code, remaining: terminal.remaining },
+      { status: terminal.status },
+    );
+  }
 
   const now = new Date().toISOString();
   const { data: updated, error } = await sb

@@ -10,12 +10,14 @@ export type RecipientInput = {
   email: string;
   contact_id?: string | null;
   company_id?: string | null;
+  first_name?: string | null;
 };
 
 export type AssignmentPlan = {
   email: string;
   contact_id: string | null;
   company_id: string | null;
+  first_name: string | null;
   variant: AbVariant | null;
   wave: AbWave;
 };
@@ -53,6 +55,7 @@ export function dedupeRecipients(list: RecipientInput[]): RecipientInput[] {
       email,
       contact_id: r.contact_id ?? null,
       company_id: r.company_id ?? null,
+      first_name: r.first_name?.trim() || null,
     });
   }
   return out;
@@ -106,6 +109,7 @@ export function planAssignments(opts: {
       email: r.email,
       contact_id: r.contact_id ?? null,
       company_id: r.company_id ?? null,
+      first_name: r.first_name ?? null,
       variant: null,
       wave: "holdout",
     });
@@ -115,6 +119,7 @@ export function planAssignments(opts: {
       email: r.email,
       contact_id: r.contact_id ?? null,
       company_id: r.company_id ?? null,
+      first_name: r.first_name ?? null,
       variant: i < nA ? "A" : "B",
       wave: "test",
     });

@@ -10,6 +10,7 @@ type VariantM = {
   failed: number;
   skipped: number;
   unsubscribed: number;
+  complained: number;
   reply_display: string;
   click_display: string;
   open_display: string;
@@ -49,7 +50,11 @@ export function EmailAbResults({
                 </div>
                 <div className="flex justify-between gap-2">
                   <dt className="text-muted-foreground">Unsubscribes</dt>
-                  <dd>{m.unsubscribed}</dd>
+                  <dd data-testid={`email-ab-unsub-${v}`}>{m.unsubscribed}</dd>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <dt className="text-muted-foreground">Complaints</dt>
+                  <dd data-testid={`email-ab-complaint-${v}`}>{m.complained}</dd>
                 </div>
                 <div className="flex justify-between gap-2 text-xs text-muted-foreground">
                   <dt>Skipped / failed / bounced</dt>

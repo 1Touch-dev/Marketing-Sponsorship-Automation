@@ -5,6 +5,7 @@ import { requirePermission } from "@/lib/auth/server-permission";
 import { recordAudit } from "@/lib/audit/log";
 import { userActor } from "@/lib/identity/actor";
 import { planAssignments } from "@/lib/email-ab/assign";
+import { unresolvedExcludingMergeTokens } from "@/lib/email-ab/merge";
 
 export const runtime = "nodejs";
 
@@ -22,6 +23,7 @@ const createSchema = z.object({
         email: z.string().email(),
         contact_id: z.string().uuid().nullable().optional(),
         company_id: z.string().uuid().nullable().optional(),
+        first_name: z.string().max(120).nullable().optional(),
       }),
     )
     .min(1)
@@ -65,6 +67,22 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: parsed.error.issues[0]?.message ?? "Invalid request" }, { status: 400 });
   }
 
+  const unresolved = [
+    ...unresolvedExcludingMergeTokens(parsed.data.subject_a),
+    ...unresolvedExcludingMergeTokens(parsed.data.body_a),
+    ...unresolvedExcludingMergeTokens(parsed.data.subject_b),
+    ...unresolvedExcludingMergeTokens(parsed.data.body_b),
+  ];
+  if (unresolved.length > 0) {
+    return NextResponse.json(
+      {
+        error: "Variants contain unresolved placeholders. Fix or use {{nome}}/[Nome] for first-name merge.",
+        placeholders: unresolved,
+      },
+      { status: 400 },
+    );
+  }
+
   const sb = supabaseAdmin();
   const percent_a = parsed.data.percent_a ?? 50;
   const holdout_pct = parsed.data.holdout_pct ?? 20;
@@ -106,15 +124,20 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "No valid recipients after dedupe" }, { status: 400 });
   }
 
+  const firstByEmail = new Map(
+    parsed.data.recipients.map((r) => [r.email.trim().toLowerCase(), r.first_name?.trim() || null]),
+  );
   const rows = plans.map((p) => ({
     tenant_id: auth.user.tenant_id,
     ab_test_id: test.id,
     email: p.email,
     contact_id: p.contact_id,
     company_id: p.company_id,
+    first_name: p.first_name ?? firstByEmail.get(p.email) ?? null,
     variant: p.variant,
     wave: p.wave,
     status: "queued",
+    attempt_count: 0,
     created_at: now,
     updated_at: now,
   }));

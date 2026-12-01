@@ -89,12 +89,28 @@ export function EmailAbActions({ detail }: { detail: Detail }) {
           {busy === "send-test" ? "…" : "Send test batch"}
         </Button>
         <Button
+          data-testid="email-ab-send-test-all"
+          variant="secondary"
+          disabled={!!busy || !t.test_approved_at || t.status === "stopped" || t.status === "draft"}
+          onClick={() => call("send-test", { all: true })}
+        >
+          {busy === "send-test" ? "…" : "Send all remaining (test)"}
+        </Button>
+        <Button
           data-testid="email-ab-stop"
           variant="outline"
-          disabled={!!busy}
+          disabled={!!busy || t.status === "completed"}
           onClick={() => call("stop")}
         >
           Stop
+        </Button>
+        <Button
+          data-testid="email-ab-retry-failed"
+          variant="outline"
+          disabled={!!busy}
+          onClick={() => call("retry-failed")}
+        >
+          Retry failed
         </Button>
       </div>
 
@@ -130,6 +146,14 @@ export function EmailAbActions({ detail }: { detail: Detail }) {
         >
           Send holdout batch
         </Button>
+        <Button
+          data-testid="email-ab-send-winner-all"
+          variant="secondary"
+          disabled={!!busy || !t.winner_approved_at || t.status === "stopped" || t.status === "winner_selected"}
+          onClick={() => call("send-winner", { all: true })}
+        >
+          Send all remaining (holdout)
+        </Button>
       </div>
 
       {err && (
@@ -139,7 +163,7 @@ export function EmailAbActions({ detail }: { detail: Detail }) {
       )}
       {msg && (
         <p className="text-xs text-muted-foreground" data-testid="email-ab-msg">
-          {msg}
+          Progress: {msg}
         </p>
       )}
     </div>

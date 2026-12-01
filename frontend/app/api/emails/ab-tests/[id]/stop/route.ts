@@ -3,10 +3,11 @@ import { supabaseAdmin } from "@/lib/supabase/server";
 import { requirePermission } from "@/lib/auth/server-permission";
 import { recordAudit } from "@/lib/audit/log";
 import { userActor } from "@/lib/identity/actor";
+import { assertCanStop } from "@/lib/email-ab/guards";
 
 export const runtime = "nodejs";
 
-/** POST — stop mid-batch: flag stop + cancel remaining queued. */
+/** POST — stop mid-batch: flag stop first, then cancel queued. Never overwrite completed. */
 export async function POST(_req: Request, ctx: { params: { id: string } }) {
   const auth = await requirePermission("send_proposal");
   if ("error" in auth) return auth.error;
@@ -20,16 +21,38 @@ export async function POST(_req: Request, ctx: { params: { id: string } }) {
     .eq("tenant_id", auth.user.tenant_id)
     .maybeSingle();
   if (!test) return NextResponse.json({ error: "Not found" }, { status: 404 });
+  const canStop = assertCanStop(test);
+  if (!canStop.ok) {
+    return NextResponse.json({ error: canStop.error, code: canStop.code }, { status: canStop.status });
+  }
+
+  // Race: set stop flag first so in-flight batch exits between items.
+  const { data: flagged } = await sb
+    .from("email_ab_tests")
+    .update({
+      stop_requested_at: now,
+      updated_at: now,
+    })
+    .eq("id", test.id)
+    .neq("status", "completed")
+    .select("id")
+    .maybeSingle();
+  if (!flagged) {
+    return NextResponse.json(
+      { error: "Test is already completed; cannot stop.", code: "already_completed" },
+      { status: 409 },
+    );
+  }
 
   await sb
     .from("email_ab_tests")
     .update({
-      stop_requested_at: now,
       status: "stopped",
       stopped_at: now,
       updated_at: now,
     })
-    .eq("id", test.id);
+    .eq("id", test.id)
+    .neq("status", "completed");
 
   const { data: cancelled } = await sb
     .from("email_ab_assignments")

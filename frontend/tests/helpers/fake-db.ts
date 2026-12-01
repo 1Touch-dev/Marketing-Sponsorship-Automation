@@ -19,6 +19,8 @@ export function db(tables: Tables, opts: { missing?: string[]; unique?: Record<s
       not: (col: string, op: string, v: any) => { filters.push((r) => (op === "is" ? (r[col] ?? null) !== v : true)); return c; },
       gte: (col: string, v: any) => { filters.push((r) => absent(r, col) || r[col] >= v); return c; },
       lte: (col: string, v: any) => { filters.push((r) => absent(r, col) || r[col] <= v); return c; },
+      lt: (col: string, v: any) => { filters.push((r) => absent(r, col) || r[col] < v); return c; },
+      neq: (col: string, v: any) => { filters.push((r) => absent(r, col) || r[col] !== v); return c; },
       or: (expr: string) => { const parts = expr.split(",").map((p) => p.split(".")); filters.push((r) => parts.some(([col, , v]) => r[col] === v)); return c; },
       order: () => c, limit: (m: number) => { max = m; return c; },
       maybeSingle: async () => (gone ? { data: null, error: gone } : { data: rows()[0] ?? null, error: null }),
@@ -65,10 +67,14 @@ export function db(tables: Tables, opts: { missing?: string[]; unique?: Record<s
       update: (patch: any) => {
         const u: any = {
           eq: (col: string, v: any) => { filters.push((r) => absent(r, col) || r[col] === v); return u; },
+          neq: (col: string, v: any) => { filters.push((r) => absent(r, col) || r[col] !== v); return u; },
           is: (col: string, v: any) => { filters.push((r) => (r[col] ?? null) === v); return u; },
+          lt: (col: string, v: any) => { filters.push((r) => absent(r, col) || r[col] < v); return u; },
+          lte: (col: string, v: any) => { filters.push((r) => absent(r, col) || r[col] <= v); return u; },
           select: () => u,
-          maybeSingle: async () => { const hit = rows()[0]; if (hit) Object.assign(hit, patch); calls.push({ op: "update", table, row: patch }); return { data: hit ?? null, error: gone }; },
-          then: (res: any) => { const hit = rows(); for (const r of hit) Object.assign(r, patch); calls.push({ op: "update", table, row: patch }); res({ data: hit, error: gone }); },
+          maybeSingle: async () => { const hit = rows()[0]; if (hit) Object.assign(hit, patch); calls.push({ op: "update", table, row: patch }); return { data: hit ? { ...hit } : null, error: gone }; },
+          single: async () => { const hit = rows()[0]; if (hit) Object.assign(hit, patch); calls.push({ op: "update", table, row: patch }); return { data: hit ? { ...hit } : null, error: gone }; },
+          then: (res: any) => { const hit = rows(); for (const r of hit) Object.assign(r, patch); calls.push({ op: "update", table, row: patch }); res({ data: hit.map((r) => ({ ...r })), error: gone }); },
         };
         return u;
       },

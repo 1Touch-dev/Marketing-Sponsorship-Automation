@@ -4,14 +4,15 @@ import { requirePermission } from "@/lib/auth/server-permission";
 import { recordAudit } from "@/lib/audit/log";
 import { userActor } from "@/lib/identity/actor";
 import { gateBatch } from "@/lib/batch/gate";
-import { runWaveBatch, WAVE_BATCH_SIZE } from "@/lib/email-ab/wave";
+import { runWaveAll, runWaveBatch, WAVE_BATCH_SIZE } from "@/lib/email-ab/wave";
+import { assertTestWaveSendable } from "@/lib/email-ab/guards";
 import { resolveAppUrl } from "@/lib/url";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
 export const maxDuration = 300;
 
-/** POST — send next batch of test-wave assignments. Requires test_approved (or running). */
+/** POST — send test wave batch, or all remaining when ?all=1 / { all: true }. */
 export async function POST(req: Request, ctx: { params: { id: string } }) {
   const auth = await requirePermission("send_proposal");
   if ("error" in auth) return auth.error;
@@ -19,6 +20,10 @@ export async function POST(req: Request, ctx: { params: { id: string } }) {
   const ip = getClientIp(req);
   const rl = checkRateLimit(`email-ab-send:${ip}`, { max: 30, windowMs: 60_000 });
   if (!rl.ok) return NextResponse.json({ error: rl.message }, { status: 429 });
+
+  const url = new URL(req.url);
+  const body = (await req.json().catch(() => ({}))) as { all?: boolean };
+  const sendAll = body.all === true || url.searchParams.get("all") === "1";
 
   const sb = supabaseAdmin();
   const { data: test } = await sb
@@ -29,23 +34,9 @@ export async function POST(req: Request, ctx: { params: { id: string } }) {
     .maybeSingle();
   if (!test) return NextResponse.json({ error: "Not found" }, { status: 404 });
 
-  if (!test.test_approved_at) {
-    return NextResponse.json(
-      { error: "Test wave is not approved. Approve it first.", code: "unapproved" },
-      { status: 409 },
-    );
-  }
-  if (test.stop_requested_at && test.status === "stopped") {
-    return NextResponse.json(
-      { error: "Test was stopped. Re-approve the test wave to resume.", code: "stopped" },
-      { status: 409 },
-    );
-  }
-  if (!["test_approved", "sending", "running"].includes(test.status)) {
-    return NextResponse.json(
-      { error: `Cannot send test wave from status "${test.status}"` },
-      { status: 409 },
-    );
+  const gateSend = assertTestWaveSendable(test);
+  if (!gateSend.ok) {
+    return NextResponse.json({ error: gateSend.error, code: gateSend.code }, { status: gateSend.status });
   }
 
   const { count: queued } = await sb
@@ -54,37 +45,41 @@ export async function POST(req: Request, ctx: { params: { id: string } }) {
     .eq("ab_test_id", test.id)
     .eq("wave", "test")
     .eq("status", "queued");
-  const items = Math.min(queued ?? 0, WAVE_BATCH_SIZE);
-  if (items < 1) {
+  const queuedN = queued ?? 0;
+  if (queuedN < 1) {
     return NextResponse.json({ error: "No queued test-wave recipients", data: { remaining_queued: 0 } }, { status: 409 });
   }
 
+  const gateItems = sendAll ? Math.min(queuedN, WAVE_BATCH_SIZE) : Math.min(queuedN, WAVE_BATCH_SIZE);
   const gate = await gateBatch(sb, auth.user.tenant_id, auth.user.email, {
     kind: "outreach_run",
-    items,
+    items: gateItems,
   });
   if (!gate.ok) {
     return NextResponse.json({ error: gate.error ?? "Batch refused", decision: gate.decision }, { status: gate.status ?? 409 });
   }
 
-  const summary = await runWaveBatch({
+  const base = {
     sb,
     tenantId: auth.user.tenant_id,
     testId: test.id,
-    wave: "test",
+    wave: "test" as const,
     actor: userActor(auth.user),
     actorUserId: auth.user.id,
     actorEmail: auth.user.email,
     appUrl: resolveAppUrl(req),
-    limit: items,
-  });
+  };
+
+  const summary = sendAll
+    ? await runWaveAll({ ...base, limit: WAVE_BATCH_SIZE })
+    : await runWaveBatch({ ...base, limit: gateItems });
 
   await recordAudit({
     actor: userActor(auth.user),
     entity_type: "email_ab_test",
     entity_id: test.id,
     action: "email_ab.sent",
-    metadata: { wave: "test", ...summary },
+    metadata: { wave: "test", all: sendAll, ...summary },
   });
 
   return NextResponse.json({ data: summary });
