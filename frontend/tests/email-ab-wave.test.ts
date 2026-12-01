@@ -22,7 +22,14 @@ import type { Actor } from "../lib/identity/actor";
 import type { SendApprovedResult } from "../lib/mail/send-approved";
 
 const T = "00000000-0000-0000-0000-000000000001";
-const actor = { kind: "user", email: "admin@club.com" } as Actor;
+const actor: Actor = {
+  kind: "human",
+  id: "u1",
+  label: "admin@club.com",
+  email: "admin@club.com",
+  role: "admin",
+  userId: "u1",
+};
 
 function seedTest(tables: Record<string, any[]>, extra: Partial<{ stop: string | null; approved: string | null }> = {}) {
   const testId = "ab-test-1";
