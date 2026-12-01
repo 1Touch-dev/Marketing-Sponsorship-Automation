@@ -1,0 +1,171 @@
+"use client";
+
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { Button } from "@/components/ui/button";
+import { EmailAbResults } from "./email-ab-results";
+
+type Detail = {
+  test: {
+    id: string;
+    status: string;
+    winner: "A" | "B" | null;
+    test_approved_at: string | null;
+    winner_approved_at: string | null;
+    subject_a: string;
+    subject_b: string;
+  };
+  counts: Record<string, number>;
+  metrics: {
+    A: Parameters<typeof EmailAbResults>[0]["metrics"]["A"];
+    B: Parameters<typeof EmailAbResults>[0]["metrics"]["B"];
+    reply_sync_ran: boolean;
+  };
+  suggestion: { canSuggest: boolean; suggested: "A" | "B" | null; reason: string };
+};
+
+export function EmailAbActions({ detail }: { detail: Detail }) {
+  const router = useRouter();
+  const [busy, setBusy] = useState<string | null>(null);
+  const [msg, setMsg] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [winner, setWinner] = useState<"A" | "B">(detail.test.winner ?? "A");
+
+  async function call(path: string, body?: unknown) {
+    setBusy(path);
+    setErr(null);
+    setMsg(null);
+    try {
+      const res = await fetch(`/api/emails/ab-tests/${detail.test.id}/${path}`, {
+        method: "POST",
+        headers: body ? { "Content-Type": "application/json" } : undefined,
+        body: body ? JSON.stringify(body) : undefined,
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setErr(json.error ?? `Failed (${res.status})`);
+        return;
+      }
+      setMsg(json.data ? JSON.stringify(json.data) : "OK");
+      router.refresh();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  const t = detail.test;
+
+  return (
+    <div className="space-y-6" data-testid="email-ab-actions">
+      <div className="rounded-lg border bg-card p-4 text-sm">
+        <div className="mb-2 font-medium">Status: {t.status}</div>
+        <div className="text-muted-foreground">
+          Recipients {detail.counts.total} · test {detail.counts.test} · holdout {detail.counts.holdout} · A{" "}
+          {detail.counts.A} · B {detail.counts.B} · queued {detail.counts.queued} · sent {detail.counts.sent}
+        </div>
+        <div className="mt-2 text-xs text-muted-foreground">
+          A: {t.subject_a} · B: {t.subject_b}
+        </div>
+      </div>
+
+      <EmailAbResults metrics={detail.metrics} suggestion={detail.suggestion} />
+
+      <div className="flex flex-wrap gap-2">
+        <Button
+          data-testid="email-ab-approve-test"
+          disabled={!!busy || !["draft", "stopped"].includes(t.status)}
+          onClick={() => call("approve-test")}
+        >
+          {busy === "approve-test" ? "…" : "1. Approve test wave"}
+        </Button>
+        <Button
+          data-testid="email-ab-send-test"
+          variant="secondary"
+          disabled={!!busy || !t.test_approved_at || t.status === "stopped" || t.status === "draft"}
+          onClick={() => call("send-test")}
+        >
+          {busy === "send-test" ? "…" : "Send test batch"}
+        </Button>
+        <Button
+          data-testid="email-ab-send-test-all"
+          variant="secondary"
+          disabled={!!busy || !t.test_approved_at || t.status === "stopped" || t.status === "draft"}
+          onClick={() => call("send-test", { all: true })}
+        >
+          {busy === "send-test" ? "…" : "Send all remaining (test)"}
+        </Button>
+        <Button
+          data-testid="email-ab-stop"
+          variant="outline"
+          disabled={!!busy || t.status === "completed"}
+          onClick={() => call("stop")}
+        >
+          Stop
+        </Button>
+        <Button
+          data-testid="email-ab-retry-failed"
+          variant="outline"
+          disabled={!!busy}
+          onClick={() => call("retry-failed")}
+        >
+          Retry failed
+        </Button>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2">
+        <select
+          className="rounded-md border bg-background px-2 py-1.5 text-sm"
+          value={winner}
+          onChange={(e) => setWinner(e.target.value as "A" | "B")}
+          data-testid="email-ab-winner-select"
+        >
+          <option value="A">Winner A</option>
+          <option value="B">Winner B</option>
+        </select>
+        <Button
+          data-testid="email-ab-pick-winner"
+          disabled={!!busy || !!t.winner_approved_at}
+          onClick={() => call("pick-winner", { winner })}
+        >
+          Pick winner
+        </Button>
+        <Button
+          data-testid="email-ab-approve-winner"
+          disabled={!!busy || !t.winner || !["winner_selected", "stopped"].includes(t.status)}
+          onClick={() => call("approve-winner")}
+        >
+          2. Approve winner wave
+        </Button>
+        <Button
+          data-testid="email-ab-send-winner"
+          variant="secondary"
+          disabled={!!busy || !t.winner_approved_at || t.status === "stopped" || t.status === "winner_selected"}
+          onClick={() => call("send-winner")}
+        >
+          Send holdout batch
+        </Button>
+        <Button
+          data-testid="email-ab-send-winner-all"
+          variant="secondary"
+          disabled={!!busy || !t.winner_approved_at || t.status === "stopped" || t.status === "winner_selected"}
+          onClick={() => call("send-winner", { all: true })}
+        >
+          Send all remaining (holdout)
+        </Button>
+      </div>
+
+      {err && (
+        <p className="text-sm text-destructive" role="alert" data-testid="email-ab-error">
+          {err}
+        </p>
+      )}
+      {msg && (
+        <p className="text-xs text-muted-foreground" data-testid="email-ab-msg">
+          Progress (sent/skipped/failed · remaining · cap): {msg}
+        </p>
+      )}
+    </div>
+  );
+}
