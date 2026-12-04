@@ -1,4 +1,4 @@
-import { hasUnresolvedVariables } from "@/lib/email/template-engine";
+import { hasUnresolvedVariables } from "@/lib/email/placeholders";
 
 /** Tokens filled at send from first_name / contacts.full_name — allowed at create. */
 export const MERGE_TOKEN_ALLOWLIST = ["{{nome}}", "{{name}}", "{{Nome}}", "{{Name}}", "[Nome]"];

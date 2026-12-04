@@ -2,7 +2,13 @@ import { senderAuthorization } from "@/lib/contacts/store";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import { invokeClaude } from "@/lib/bedrock/client";
 import { validateAiOutput, emailOutputSchema, type EmailOutput } from "@/lib/ai/schemas";
+import {
+  emailHasUnresolved,
+  hasUnresolvedVariables,
+} from "@/lib/email/placeholders";
 import type { EmailTemplate } from "@/types/database";
+
+export { hasUnresolvedVariables, emailHasUnresolved };
 
 export type EmailTemplateVariables = {
   company_name: string;
@@ -56,19 +62,6 @@ export function replaceTemplateVariables(
     return vars[varKey] ?? `[${key}]`;
   });
   return result;
-}
-
-export function hasUnresolvedVariables(text: string): string[] {
-  const unresolved: string[] = [];
-  const bracketMatches = text.match(/\[[A-Z][a-záéíóúâêîôûãõç]+\]/g) ?? [];
-  const handlebarMatches = text.match(/\{\{[^}]+\}\}/g) ?? [];
-  unresolved.push(...bracketMatches, ...handlebarMatches);
-  return unresolved;
-}
-
-/** @deprecated Use hasUnresolvedVariables() which returns the list */
-export function emailHasUnresolved(text: string): boolean {
-  return hasUnresolvedVariables(text).length > 0;
 }
 
 export async function loadDefaultEmailTemplate(tenantId: string): Promise<EmailTemplate | null> {
