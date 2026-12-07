@@ -56,6 +56,12 @@ export function EmailAbActions({ detail }: { detail: Detail }) {
   }
 
   const t = detail.test;
+  const testQueued = detail.counts.test_queued ?? 0;
+  const canSendTest =
+    !!t.test_approved_at &&
+    t.status !== "stopped" &&
+    t.status !== "draft" &&
+    testQueued > 0;
 
   return (
     <div className="space-y-6" data-testid="email-ab-actions">
@@ -63,7 +69,8 @@ export function EmailAbActions({ detail }: { detail: Detail }) {
         <div className="mb-2 font-medium">Status: {t.status}</div>
         <div className="text-muted-foreground">
           Recipients {detail.counts.total} · test {detail.counts.test} · holdout {detail.counts.holdout} · A{" "}
-          {detail.counts.A} · B {detail.counts.B} · queued {detail.counts.queued} · sent {detail.counts.sent}
+          {detail.counts.A} · B {detail.counts.B} · queued {detail.counts.queued} · test queued{" "}
+          {testQueued} · sent {detail.counts.sent}
         </div>
         <div className="mt-2 text-xs text-muted-foreground">
           A: {t.subject_a} · B: {t.subject_b}
@@ -83,7 +90,7 @@ export function EmailAbActions({ detail }: { detail: Detail }) {
         <Button
           data-testid="email-ab-send-test"
           variant="secondary"
-          disabled={!!busy || !t.test_approved_at || t.status === "stopped" || t.status === "draft"}
+          disabled={!!busy || !canSendTest}
           onClick={() => call("send-test")}
         >
           {busy === "send-test" ? "…" : "Send test batch"}
@@ -91,7 +98,7 @@ export function EmailAbActions({ detail }: { detail: Detail }) {
         <Button
           data-testid="email-ab-send-test-all"
           variant="secondary"
-          disabled={!!busy || !t.test_approved_at || t.status === "stopped" || t.status === "draft"}
+          disabled={!!busy || !canSendTest}
           onClick={() => call("send-test", { all: true })}
         >
           {busy === "send-test" ? "…" : "Send all remaining (test)"}

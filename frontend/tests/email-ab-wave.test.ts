@@ -348,9 +348,52 @@ test("parseRecipientPaste supports email and email,FirstName per line", () => {
   assert.equal(withTab[0].first_name, "Bob");
 });
 
-test("fallback first name is 'there'", () => {
-  assert.equal(FALLBACK_FIRST_NAME, "there");
-  assert.equal(applyFirstNameMerge("Hi {{nome}}", FALLBACK_FIRST_NAME), "Hi there");
+test("fallback first name is 'você'", () => {
+  assert.equal(FALLBACK_FIRST_NAME, "você");
+  assert.equal(applyFirstNameMerge("Olá {{nome}}", FALLBACK_FIRST_NAME), "Olá você");
+});
+
+test("successful send clears prior skip_reason", async () => {
+  const tables: Record<string, any[]> = { emails: [], contacts: [] };
+  const testId = seedTest(tables);
+  tables.email_ab_assignments = [
+    {
+      id: "a1",
+      tenant_id: T,
+      ab_test_id: testId,
+      email: "1@t.com",
+      variant: "A",
+      wave: "test",
+      status: "queued",
+      skip_reason: "send_unconfirmed",
+      attempt_count: 1,
+      created_at: "2026-01-01T00:00:01Z",
+    },
+  ];
+  const sb = db(tables);
+  const summary = await runWaveBatch({
+    sb,
+    tenantId: T,
+    testId,
+    wave: "test",
+    actor,
+    actorUserId: ACTOR_USER_ID,
+    actorEmail: ACTOR_EMAIL,
+    appUrl: "https://app.test",
+    limit: 5,
+    sendFn: async () => ({
+      ok: true,
+      data: null,
+      provider_message_id: "m-1",
+      provider_message_id_raw: null,
+      pipedrive_activity_id: null,
+      pipedrive_warning: null,
+      delivery: null,
+    }),
+  });
+  assert.equal(summary.sent, 1);
+  assert.equal(tables.email_ab_assignments[0].status, "sent");
+  assert.equal(tables.email_ab_assignments[0].skip_reason, null);
 });
 
 test("runWaveAll respects maxSend cap", async () => {

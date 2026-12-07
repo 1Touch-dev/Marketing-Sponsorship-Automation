@@ -102,6 +102,9 @@ export async function loadTestDetail(sb: Sb, tenantId: string, testId: string) {
     A: (assignments ?? []).filter((a: { variant: string | null }) => a.variant === "A").length,
     B: (assignments ?? []).filter((a: { variant: string | null }) => a.variant === "B").length,
     queued: (assignments ?? []).filter((a: { status: string }) => a.status === "queued").length,
+    test_queued: (assignments ?? []).filter(
+      (a: { wave: string; status: string }) => a.wave === "test" && a.status === "queued",
+    ).length,
     sent: (assignments ?? []).filter((a: { status: string }) => a.status === "sent").length,
   };
 
