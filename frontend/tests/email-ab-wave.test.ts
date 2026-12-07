@@ -28,13 +28,22 @@ import type { Actor } from "../lib/identity/actor";
 import type { SendApprovedResult } from "../lib/mail/send-approved";
 
 const T = "00000000-0000-0000-0000-000000000001";
+const ACTOR_USER_ID = "00000000-0000-4000-8000-0000000000aa";
+const ACTOR_EMAIL = "admin@club.com";
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function assertUuid(value: unknown, label = "value") {
+  assert.equal(typeof value, "string", `${label} must be a string`);
+  assert.match(String(value), UUID_RE, `${label} must be a uuid, got ${String(value)}`);
+}
+
 const actor: Actor = {
   kind: "human",
-  id: "u1",
-  label: "admin@club.com",
-  email: "admin@club.com",
+  id: ACTOR_USER_ID,
+  label: ACTOR_EMAIL,
+  email: ACTOR_EMAIL,
   role: "admin",
-  userId: "u1",
+  userId: ACTOR_USER_ID,
 };
 
 function seedTest(tables: Record<string, any[]>, extra: Partial<{ stop: string | null; approved: string | null }> = {}) {
@@ -78,7 +87,8 @@ test("materializeEmail never resets sending → approved", async () => {
     assignment: { id: "asg-1", email: "a@t.com", email_id: "email-1", variant: "A", wave: "test" },
     test: { subject_a: "A", body_a: "a", subject_b: "B", body_b: "b" },
     appUrl: "https://app.test",
-    actorEmail: "admin@club.com",
+    actorUserId: ACTOR_USER_ID,
+    actorEmail: ACTOR_EMAIL,
   });
   assert.ok("email" in result);
   assert.equal(result.email.status, "sending");
@@ -98,11 +108,42 @@ test("materializeEmail only promotes draft/pending_approval", async () => {
     assignment: { id: "asg-1", email: "a@t.com", email_id: "email-2", variant: "A", wave: "test" },
     test: { subject_a: "A", body_a: "a", subject_b: "B", body_b: "b" },
     appUrl: "https://app.test",
-    actorEmail: "admin@club.com",
+    actorUserId: ACTOR_USER_ID,
+    actorEmail: ACTOR_EMAIL,
   });
   assert.ok("email" in result);
   assert.equal(result.email.status, "approved");
   assert.equal(tables.emails[0].status, "approved");
+});
+
+test("materializeEmail writes created_by as uuid not actor email", async () => {
+  const tables: Record<string, any[]> = { emails: [], contacts: [] };
+  const sb = db(tables);
+  const result = await materializeEmail(sb, {
+    tenantId: T,
+    testId: "ab-test-1",
+    assignment: {
+      id: "asg-new",
+      email: "new@t.com",
+      variant: "A",
+      wave: "test",
+      first_name: "Ana",
+    },
+    test: {
+      subject_a: "Hello A",
+      body_a: "<p>Hi Ana</p>",
+      subject_b: "Hello B",
+      body_b: "<p>Hi B</p>",
+    },
+    appUrl: "https://app.test",
+    actorUserId: ACTOR_USER_ID,
+    actorEmail: ACTOR_EMAIL,
+  });
+  assert.ok("email" in result, `expected email row, got ${JSON.stringify(result)}`);
+  assert.equal(tables.emails.length, 1);
+  assertUuid(tables.emails[0].created_by, "emails.created_by");
+  assert.equal(tables.emails[0].created_by, ACTOR_USER_ID);
+  assert.notEqual(tables.emails[0].created_by, ACTOR_EMAIL);
 });
 
 test("EAB-06 unapproved send blocked", () => {
@@ -163,8 +204,8 @@ test("EAB-03 stop midway cancels remaining queued", async () => {
     testId,
     wave: "test",
     actor,
-    actorUserId: "u1",
-    actorEmail: "admin@club.com",
+    actorUserId: ACTOR_USER_ID,
+    actorEmail: ACTOR_EMAIL,
     appUrl: "https://app.test",
     limit: 10,
     sendFn,
@@ -190,8 +231,8 @@ test("EAB-04 suppressed after split → skipped", async () => {
     testId,
     wave: "test",
     actor,
-    actorUserId: "u1",
-    actorEmail: "admin@club.com",
+    actorUserId: ACTOR_USER_ID,
+    actorEmail: ACTOR_EMAIL,
     appUrl: "https://app.test",
     limit: 5,
     sendFn: async () => ({
@@ -242,8 +283,8 @@ test("EAB-05 crash re-run: already-sent email is not sent again", async () => {
     testId,
     wave: "test",
     actor,
-    actorUserId: "u1",
-    actorEmail: "admin@club.com",
+    actorUserId: ACTOR_USER_ID,
+    actorEmail: ACTOR_EMAIL,
     appUrl: "https://app.test",
     limit: 5,
     sendFn: async () => {
@@ -340,8 +381,8 @@ test("runWaveAll respects maxSend cap", async () => {
     testId,
     wave: "test",
     actor,
-    actorUserId: "u1",
-    actorEmail: "admin@club.com",
+    actorUserId: ACTOR_USER_ID,
+    actorEmail: ACTOR_EMAIL,
     appUrl: "https://app.test",
     limit: 10,
     maxSend: 2,

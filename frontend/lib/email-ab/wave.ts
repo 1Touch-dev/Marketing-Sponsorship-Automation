@@ -134,6 +134,7 @@ export async function materializeEmail(
     assignment: Record<string, unknown>;
     test: Record<string, unknown>;
     appUrl: string;
+    actorUserId: string;
     actorEmail: string;
   },
 ): Promise<{ email: EmailSendRow } | { skip: string } | { error: string }> {
@@ -201,7 +202,7 @@ export async function materializeEmail(
       company_id: opts.assignment.company_id ?? null,
       ab_test_id: opts.testId,
       ab_variant: variant,
-      created_by: opts.actorEmail,
+      created_by: opts.actorUserId,
       metadata: {
         ab_test_id: opts.testId,
         ab_variant: variant,
@@ -417,6 +418,7 @@ export async function runWaveBatch(opts: {
       assignment,
       test,
       appUrl: opts.appUrl,
+      actorUserId: opts.actorUserId,
       actorEmail: opts.actorEmail,
     });
 
