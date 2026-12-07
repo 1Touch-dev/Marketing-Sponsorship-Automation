@@ -4,7 +4,7 @@ import { hasUnresolvedVariables } from "@/lib/email/placeholders";
 export const MERGE_TOKEN_ALLOWLIST = ["{{nome}}", "{{name}}", "{{Nome}}", "{{Name}}", "[Nome]"];
 
 /** Used when merge tokens are present but the recipient has no first name. */
-export const FALLBACK_FIRST_NAME = "there";
+export const FALLBACK_FIRST_NAME = "você";
 
 export function unresolvedExcludingMergeTokens(text: string): string[] {
   return hasUnresolvedVariables(text).filter(

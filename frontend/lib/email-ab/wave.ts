@@ -447,7 +447,7 @@ export async function runWaveBatch(opts: {
     if (mat.email.status === "sent") {
       await sb
         .from("email_ab_assignments")
-        .update({ status: "sent", updated_at: new Date().toISOString() })
+        .update({ status: "sent", skip_reason: null, updated_at: new Date().toISOString() })
         .eq("id", assignment.id);
       summary.sent += 1;
       continue;
@@ -466,7 +466,7 @@ export async function runWaveBatch(opts: {
     if (result.ok) {
       await sb
         .from("email_ab_assignments")
-        .update({ status: "sent", updated_at: new Date().toISOString() })
+        .update({ status: "sent", skip_reason: null, updated_at: new Date().toISOString() })
         .eq("id", assignment.id);
       summary.sent += 1;
     } else if (isSkipSendFailure(result)) {
