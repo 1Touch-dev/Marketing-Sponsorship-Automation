@@ -1,5 +1,6 @@
 import { computeAbMetrics, type AbMetricsSummary } from "./metrics";
 import { suggestWinner, type WinnerSuggestion } from "./winner";
+import { campaignLabel } from "./kind";
 import type { AbVariant } from "./assign";
 
 type Sb = any;
@@ -12,6 +13,26 @@ export async function loadTestDetail(sb: Sb, tenantId: string, testId: string) {
     .eq("tenant_id", tenantId)
     .maybeSingle();
   if (error || !test) return null;
+
+  let campaign_a_title: string | null = null;
+  let campaign_b_title: string | null = null;
+  const campIds = [test.campaign_a_id, test.campaign_b_id].filter(Boolean) as string[];
+  if (campIds.length > 0) {
+    const { data: camps } = await sb
+      .from("campaigns")
+      .select("id, title")
+      .eq("tenant_id", tenantId)
+      .in("id", campIds);
+    const byId = new Map<string, string | null>(
+      (camps ?? []).map((c: { id: string; title: string | null }) => [c.id, c.title ?? null]),
+    );
+    campaign_a_title = test.campaign_a_id
+      ? (byId.get(String(test.campaign_a_id)) ?? null)
+      : null;
+    campaign_b_title = test.campaign_b_id
+      ? (byId.get(String(test.campaign_b_id)) ?? null)
+      : null;
+  }
 
   const { data: assignments } = await sb
     .from("email_ab_assignments")
@@ -102,11 +123,20 @@ export async function loadTestDetail(sb: Sb, tenantId: string, testId: string) {
     A: (assignments ?? []).filter((a: { variant: string | null }) => a.variant === "A").length,
     B: (assignments ?? []).filter((a: { variant: string | null }) => a.variant === "B").length,
     queued: (assignments ?? []).filter((a: { status: string }) => a.status === "queued").length,
+    test_queued: (assignments ?? []).filter(
+      (a: { wave: string; status: string }) => a.wave === "test" && a.status === "queued",
+    ).length,
     sent: (assignments ?? []).filter((a: { status: string }) => a.status === "sent").length,
   };
 
   return {
-    test,
+    test: {
+      ...test,
+      campaign_a_title,
+      campaign_b_title,
+      campaign_a_label: campaignLabel(test.campaign_a_id, campaign_a_title),
+      campaign_b_label: campaignLabel(test.campaign_b_id, campaign_b_title),
+    },
     assignments: assignments ?? [],
     metrics,
     suggestion,

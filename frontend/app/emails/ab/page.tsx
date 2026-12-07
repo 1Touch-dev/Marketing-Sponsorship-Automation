@@ -13,8 +13,9 @@ export default async function EmailAbListPage() {
   const tenantId = await resolveTenantId();
   const { data, error } = await sb
     .from("email_ab_tests")
-    .select("id, name, status, winner, created_at, started_at")
+    .select("id, name, status, winner, created_at, started_at, kind")
     .eq("tenant_id", tenantId)
+    .eq("kind", "email")
     .order("created_at", { ascending: false })
     .limit(100);
 
@@ -30,6 +31,10 @@ export default async function EmailAbListPage() {
       <p className="mb-4 text-sm">
         <Link href="/emails" className="text-primary underline-offset-2 hover:underline">
           ← Emails
+        </Link>
+        {" · "}
+        <Link href="/campaigns/ab" className="text-primary underline-offset-2 hover:underline">
+          Campaign A/B
         </Link>
       </p>
 

@@ -134,6 +134,7 @@ export async function materializeEmail(
     assignment: Record<string, unknown>;
     test: Record<string, unknown>;
     appUrl: string;
+    actorUserId: string;
     actorEmail: string;
   },
 ): Promise<{ email: EmailSendRow } | { skip: string } | { error: string }> {
@@ -188,6 +189,10 @@ export async function materializeEmail(
 
   const plain = body.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
   const now = new Date().toISOString();
+  const campaignId =
+    variant === "A"
+      ? (opts.test.campaign_a_id as string | null | undefined) ?? null
+      : (opts.test.campaign_b_id as string | null | undefined) ?? null;
   const { data: row, error } = await sb
     .from("emails")
     .insert({
@@ -201,12 +206,15 @@ export async function materializeEmail(
       company_id: opts.assignment.company_id ?? null,
       ab_test_id: opts.testId,
       ab_variant: variant,
-      created_by: opts.actorEmail,
+      // Leave emails.created_by null — FK targets legacy public.users; actor is platform_users.
       metadata: {
         ab_test_id: opts.testId,
         ab_variant: variant,
         ab_wave: opts.assignment.wave,
         ab_assignment_id: opts.assignment.id,
+        created_by_user_id: opts.actorUserId,
+        created_by_email: opts.actorEmail,
+        ...(campaignId ? { campaign_id: campaignId } : {}),
       },
     })
     .select("*")
@@ -417,6 +425,7 @@ export async function runWaveBatch(opts: {
       assignment,
       test,
       appUrl: opts.appUrl,
+      actorUserId: opts.actorUserId,
       actorEmail: opts.actorEmail,
     });
 
@@ -443,7 +452,7 @@ export async function runWaveBatch(opts: {
     if (mat.email.status === "sent") {
       await sb
         .from("email_ab_assignments")
-        .update({ status: "sent", updated_at: new Date().toISOString() })
+        .update({ status: "sent", skip_reason: null, updated_at: new Date().toISOString() })
         .eq("id", assignment.id);
       summary.sent += 1;
       continue;
@@ -462,7 +471,7 @@ export async function runWaveBatch(opts: {
     if (result.ok) {
       await sb
         .from("email_ab_assignments")
-        .update({ status: "sent", updated_at: new Date().toISOString() })
+        .update({ status: "sent", skip_reason: null, updated_at: new Date().toISOString() })
         .eq("id", assignment.id);
       summary.sent += 1;
     } else if (isSkipSendFailure(result)) {

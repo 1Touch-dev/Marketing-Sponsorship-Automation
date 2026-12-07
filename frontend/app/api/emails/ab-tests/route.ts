@@ -6,11 +6,15 @@ import { recordAudit } from "@/lib/audit/log";
 import { userActor } from "@/lib/identity/actor";
 import { planAssignments } from "@/lib/email-ab/assign";
 import { unresolvedExcludingMergeTokens } from "@/lib/email-ab/merge";
+import { normalizeAbKind, validateCampaignKindIds } from "@/lib/email-ab/kind";
 
 export const runtime = "nodejs";
 
 const createSchema = z.object({
   name: z.string().min(1).max(200),
+  kind: z.enum(["email", "campaign"]).optional(),
+  campaign_a_id: z.string().uuid().nullable().optional(),
+  campaign_b_id: z.string().uuid().nullable().optional(),
   subject_a: z.string().min(1),
   body_a: z.string().min(1),
   subject_b: z.string().min(1),
@@ -30,29 +34,40 @@ const createSchema = z.object({
     .max(500),
 });
 
-/** GET /api/emails/ab-tests — list tests for tenant */
-export async function GET() {
+const LIST_COLS =
+  "id, name, status, winner, percent_a, holdout_pct, kind, campaign_a_id, campaign_b_id, created_at, started_at, completed_at";
+
+/** GET /api/emails/ab-tests — list tests for tenant (?kind=email|campaign) */
+export async function GET(req: Request) {
+  const url = new URL(req.url);
+  const kindParam = url.searchParams.get("kind");
+  const kindFilter =
+    kindParam === "campaign" || kindParam === "email" ? kindParam : null;
+
   const auth = await requirePermission("edit_proposal");
   if ("error" in auth) {
-    // Approvers can also list
     const auth2 = await requirePermission("send_proposal");
     if ("error" in auth2) return auth.error;
     const sb = supabaseAdmin();
-    const { data } = await sb
+    let q = sb
       .from("email_ab_tests")
-      .select("id, name, status, winner, percent_a, holdout_pct, created_at, started_at, completed_at")
+      .select(LIST_COLS)
       .eq("tenant_id", auth2.user.tenant_id)
       .order("created_at", { ascending: false })
       .limit(100);
+    if (kindFilter) q = q.eq("kind", kindFilter);
+    const { data } = await q;
     return NextResponse.json({ data: data ?? [] });
   }
   const sb = supabaseAdmin();
-  const { data } = await sb
+  let q = sb
     .from("email_ab_tests")
-    .select("id, name, status, winner, percent_a, holdout_pct, created_at, started_at, completed_at")
+    .select(LIST_COLS)
     .eq("tenant_id", auth.user.tenant_id)
     .order("created_at", { ascending: false })
     .limit(100);
+  if (kindFilter) q = q.eq("kind", kindFilter);
+  const { data } = await q;
   return NextResponse.json({ data: data ?? [] });
 }
 
@@ -65,6 +80,33 @@ export async function POST(req: Request) {
   const parsed = createSchema.safeParse(body);
   if (!parsed.success) {
     return NextResponse.json({ error: parsed.error.issues[0]?.message ?? "Invalid request" }, { status: 400 });
+  }
+
+  const kind = normalizeAbKind(parsed.data.kind);
+  const campaignA = parsed.data.campaign_a_id ?? null;
+  const campaignB = parsed.data.campaign_b_id ?? null;
+  const kindErr = validateCampaignKindIds(kind, campaignA, campaignB);
+  if (kindErr) {
+    return NextResponse.json({ error: kindErr }, { status: 400 });
+  }
+
+  if (kind === "campaign") {
+    const sbCheck = supabaseAdmin();
+    const { data: camps, error: campErr } = await sbCheck
+      .from("campaigns")
+      .select("id")
+      .eq("tenant_id", auth.user.tenant_id)
+      .in("id", [campaignA!, campaignB!]);
+    if (campErr) {
+      return NextResponse.json({ error: campErr.message }, { status: 500 });
+    }
+    const ids = new Set((camps ?? []).map((c: { id: string }) => c.id));
+    if (!ids.has(campaignA!) || !ids.has(campaignB!)) {
+      return NextResponse.json(
+        { error: "Both campaigns must belong to this tenant" },
+        { status: 400 },
+      );
+    }
   }
 
   const unresolved = [
@@ -93,6 +135,9 @@ export async function POST(req: Request) {
     .insert({
       tenant_id: auth.user.tenant_id,
       name: parsed.data.name,
+      kind,
+      campaign_a_id: kind === "campaign" ? campaignA : null,
+      campaign_b_id: kind === "campaign" ? campaignB : null,
       subject_a: parsed.data.subject_a,
       body_a: parsed.data.body_a,
       subject_b: parsed.data.subject_b,
@@ -154,6 +199,9 @@ export async function POST(req: Request) {
     entity_id: test.id,
     action: "email_ab.created",
     metadata: {
+      kind,
+      campaign_a_id: kind === "campaign" ? campaignA : null,
+      campaign_b_id: kind === "campaign" ? campaignB : null,
       recipients: plans.length,
       percent_a,
       holdout_pct,

@@ -44,6 +44,7 @@ export function EmailAbCreateForm() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           name,
+          kind: "email",
           subject_a: subjectA,
           body_a: bodyA,
           subject_b: subjectB,
