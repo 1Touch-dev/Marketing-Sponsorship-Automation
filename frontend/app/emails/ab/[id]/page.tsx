@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import { resolveTenantId } from "@/lib/tenants/current";
 import { PageHeader } from "@/components/shared/page-header";
@@ -12,6 +12,10 @@ export default async function EmailAbDetailPage({ params }: { params: { id: stri
   const tenantId = await resolveTenantId();
   const detail = await loadTestDetail(supabaseAdmin(), tenantId, params.id);
   if (!detail) notFound();
+
+  if (detail.test.kind === "campaign") {
+    redirect(`/campaigns/ab/${params.id}`);
+  }
 
   return (
     <>

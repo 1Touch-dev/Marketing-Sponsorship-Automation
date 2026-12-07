@@ -1,0 +1,252 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
+import {
+  FALLBACK_FIRST_NAME,
+  parseRecipientPaste,
+  textNeedsFirstNameMerge,
+} from "@/lib/email-ab/merge";
+
+export type CampaignOption = {
+  id: string;
+  title: string;
+  summary: string | null;
+  cta: string | null;
+  description: string | null;
+};
+
+function pitchFromCampaign(c: CampaignOption | undefined): { subject: string; body: string } {
+  if (!c) return { subject: "", body: "" };
+  const subject = c.title?.trim() || "Campaign pitch";
+  const parts = [c.summary, c.description, c.cta ? `CTA: ${c.cta}` : null].filter(Boolean);
+  const body = parts.length > 0 ? `<p>${parts.join("</p><p>")}</p>` : `<p>${subject}</p>`;
+  return { subject, body };
+}
+
+export function CampaignAbCreateForm({ campaigns }: { campaigns: CampaignOption[] }) {
+  const router = useRouter();
+  const [name, setName] = useState("");
+  const [campaignAId, setCampaignAId] = useState("");
+  const [campaignBId, setCampaignBId] = useState("");
+  const [subjectA, setSubjectA] = useState("");
+  const [bodyA, setBodyA] = useState("");
+  const [subjectB, setSubjectB] = useState("");
+  const [bodyB, setBodyB] = useState("");
+  const [percentA, setPercentA] = useState(50);
+  const [holdoutPct, setHoldoutPct] = useState(20);
+  const [paste, setPaste] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const byId = useMemo(() => new Map(campaigns.map((c) => [c.id, c])), [campaigns]);
+
+  useEffect(() => {
+    const pitch = pitchFromCampaign(byId.get(campaignAId));
+    setSubjectA(pitch.subject);
+    setBodyA(pitch.body);
+  }, [campaignAId, byId]);
+
+  useEffect(() => {
+    const pitch = pitchFromCampaign(byId.get(campaignBId));
+    setSubjectB(pitch.subject);
+    setBodyB(pitch.body);
+  }, [campaignBId, byId]);
+
+  const recipients = useMemo(() => parseRecipientPaste(paste), [paste]);
+  const needsMerge = textNeedsFirstNameMerge(subjectA + bodyA + subjectB + bodyB);
+  const missingNameCount = needsMerge ? recipients.filter((r) => !r.first_name).length : 0;
+
+  async function onSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    if (!campaignAId || !campaignBId) {
+      setError("Pick two campaigns.");
+      return;
+    }
+    if (campaignAId === campaignBId) {
+      setError("Campaign A and B must be different.");
+      return;
+    }
+    if (recipients.length === 0) {
+      setError("Add at least one recipient (one email per line, optional ,FirstName).");
+      return;
+    }
+    setSaving(true);
+    try {
+      const res = await fetch("/api/emails/ab-tests", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name,
+          kind: "campaign",
+          campaign_a_id: campaignAId,
+          campaign_b_id: campaignBId,
+          subject_a: subjectA,
+          body_a: bodyA,
+          subject_b: subjectB,
+          body_b: bodyB,
+          percent_a: percentA,
+          holdout_pct: holdoutPct,
+          recipients,
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError(json.error ?? "Failed to create");
+        return;
+      }
+      router.push(`/campaigns/ab/${json.data.id}`);
+      router.refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <form
+      onSubmit={onSubmit}
+      className="space-y-4 rounded-lg border bg-card p-4"
+      data-testid="campaign-ab-create-form"
+    >
+      <p className="text-xs text-muted-foreground">
+        Tip: use Campaign Duplicate for a second angle, then edit concept B. Duplicate copies text only
+        (not inventory/strategy/preapprove).
+      </p>
+      <div>
+        <Label htmlFor="cab-name">Name</Label>
+        <input
+          id="cab-name"
+          className="mt-1 w-full rounded-md border bg-background px-3 py-1.5 text-sm"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          required
+        />
+      </div>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div>
+          <Label htmlFor="cab-a">Campaign A</Label>
+          <select
+            id="cab-a"
+            className="mt-1 w-full rounded-md border bg-background px-3 py-1.5 text-sm"
+            value={campaignAId}
+            onChange={(e) => setCampaignAId(e.target.value)}
+            required
+          >
+            <option value="">Select…</option>
+            {campaigns.map((c) => (
+              <option key={c.id} value={c.id} disabled={c.id === campaignBId}>
+                {c.title}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div>
+          <Label htmlFor="cab-b">Campaign B</Label>
+          <select
+            id="cab-b"
+            className="mt-1 w-full rounded-md border bg-background px-3 py-1.5 text-sm"
+            value={campaignBId}
+            onChange={(e) => setCampaignBId(e.target.value)}
+            required
+          >
+            <option value="">Select…</option>
+            {campaigns.map((c) => (
+              <option key={c.id} value={c.id} disabled={c.id === campaignAId}>
+                {c.title}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div className="space-y-2">
+          <Label>Variant A subject</Label>
+          <input
+            className="w-full rounded-md border bg-background px-3 py-1.5 text-sm"
+            value={subjectA}
+            onChange={(e) => setSubjectA(e.target.value)}
+            required
+          />
+          <Label>Variant A body</Label>
+          <textarea
+            className="min-h-[120px] w-full rounded-md border bg-background px-3 py-1.5 text-sm"
+            value={bodyA}
+            onChange={(e) => setBodyA(e.target.value)}
+            required
+          />
+        </div>
+        <div className="space-y-2">
+          <Label>Variant B subject</Label>
+          <input
+            className="w-full rounded-md border bg-background px-3 py-1.5 text-sm"
+            value={subjectB}
+            onChange={(e) => setSubjectB(e.target.value)}
+            required
+          />
+          <Label>Variant B body</Label>
+          <textarea
+            className="min-h-[120px] w-full rounded-md border bg-background px-3 py-1.5 text-sm"
+            value={bodyB}
+            onChange={(e) => setBodyB(e.target.value)}
+            required
+          />
+        </div>
+      </div>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div>
+          <Label htmlFor="cab-pct">Percent A</Label>
+          <input
+            id="cab-pct"
+            type="number"
+            min={0}
+            max={100}
+            className="mt-1 w-full rounded-md border bg-background px-3 py-1.5 text-sm"
+            value={percentA}
+            onChange={(e) => setPercentA(Number(e.target.value))}
+          />
+        </div>
+        <div>
+          <Label htmlFor="cab-holdout">Holdout %</Label>
+          <input
+            id="cab-holdout"
+            type="number"
+            min={0}
+            max={100}
+            className="mt-1 w-full rounded-md border bg-background px-3 py-1.5 text-sm"
+            value={holdoutPct}
+            onChange={(e) => setHoldoutPct(Number(e.target.value))}
+          />
+        </div>
+      </div>
+      <div>
+        <Label htmlFor="cab-paste">Recipients (one per line: email or email,FirstName)</Label>
+        <textarea
+          id="cab-paste"
+          className="mt-1 min-h-[100px] w-full rounded-md border bg-background px-3 py-1.5 text-sm font-mono"
+          value={paste}
+          onChange={(e) => setPaste(e.target.value)}
+          placeholder={"a@example.com,Ana\nb@example.com"}
+        />
+        <p className="mt-1 text-xs text-muted-foreground">{recipients.length} recipient(s) parsed</p>
+        {missingNameCount > 0 && (
+          <p
+            className="mt-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900"
+            data-testid="campaign-ab-firstname-warning"
+          >
+            {missingNameCount} recipient{missingNameCount === 1 ? "" : "s"} have no first name, but variants use{" "}
+            {"{{nome}}"} / [Nome]. They will get “{FALLBACK_FIRST_NAME}”.
+          </p>
+        )}
+      </div>
+      {error && <p className="text-sm text-destructive">{error}</p>}
+      <Button type="submit" disabled={saving} data-testid="campaign-ab-create-submit">
+        {saving ? "Creating…" : "Create Campaign A/B test"}
+      </Button>
+    </form>
+  );
+}

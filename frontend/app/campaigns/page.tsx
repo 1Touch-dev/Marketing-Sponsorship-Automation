@@ -126,11 +126,16 @@ export default async function CampaignsPage({
         title="Campaign generator"
         description="Generate AI Coritiba FC sponsorship ideas — select one to create a proposal."
         actions={
-          <Button asChild variant="outline" size="sm" className="gap-1.5">
-            <Link href="/campaigns/bulk">
-              <Zap className="h-3.5 w-3.5 text-amber-500" /> Bulk Industry Campaigns
-            </Link>
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button asChild variant="outline" size="sm" className="gap-1.5">
+              <Link href="/campaigns/ab">A/B tests</Link>
+            </Button>
+            <Button asChild variant="outline" size="sm" className="gap-1.5">
+              <Link href="/campaigns/bulk">
+                <Zap className="h-3.5 w-3.5 text-amber-500" /> Bulk Industry Campaigns
+              </Link>
+            </Button>
+          </div>
         }
       />
 

@@ -189,6 +189,10 @@ export async function materializeEmail(
 
   const plain = body.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
   const now = new Date().toISOString();
+  const campaignId =
+    variant === "A"
+      ? (opts.test.campaign_a_id as string | null | undefined) ?? null
+      : (opts.test.campaign_b_id as string | null | undefined) ?? null;
   const { data: row, error } = await sb
     .from("emails")
     .insert({
@@ -210,6 +214,7 @@ export async function materializeEmail(
         ab_assignment_id: opts.assignment.id,
         created_by_user_id: opts.actorUserId,
         created_by_email: opts.actorEmail,
+        ...(campaignId ? { campaign_id: campaignId } : {}),
       },
     })
     .select("*")
