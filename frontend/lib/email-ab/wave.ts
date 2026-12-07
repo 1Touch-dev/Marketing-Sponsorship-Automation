@@ -202,12 +202,14 @@ export async function materializeEmail(
       company_id: opts.assignment.company_id ?? null,
       ab_test_id: opts.testId,
       ab_variant: variant,
-      created_by: opts.actorUserId,
+      // Leave emails.created_by null — FK targets legacy public.users; actor is platform_users.
       metadata: {
         ab_test_id: opts.testId,
         ab_variant: variant,
         ab_wave: opts.assignment.wave,
         ab_assignment_id: opts.assignment.id,
+        created_by_user_id: opts.actorUserId,
+        created_by_email: opts.actorEmail,
       },
     })
     .select("*")

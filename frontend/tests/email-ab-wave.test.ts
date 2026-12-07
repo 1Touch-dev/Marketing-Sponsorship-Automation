@@ -30,12 +30,6 @@ import type { SendApprovedResult } from "../lib/mail/send-approved";
 const T = "00000000-0000-0000-0000-000000000001";
 const ACTOR_USER_ID = "00000000-0000-4000-8000-0000000000aa";
 const ACTOR_EMAIL = "admin@club.com";
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-function assertUuid(value: unknown, label = "value") {
-  assert.equal(typeof value, "string", `${label} must be a string`);
-  assert.match(String(value), UUID_RE, `${label} must be a uuid, got ${String(value)}`);
-}
 
 const actor: Actor = {
   kind: "human",
@@ -116,7 +110,7 @@ test("materializeEmail only promotes draft/pending_approval", async () => {
   assert.equal(tables.emails[0].status, "approved");
 });
 
-test("materializeEmail writes created_by as uuid not actor email", async () => {
+test("materializeEmail leaves created_by unset; actor goes in metadata", async () => {
   const tables: Record<string, any[]> = { emails: [], contacts: [] };
   const sb = db(tables);
   const result = await materializeEmail(sb, {
@@ -141,9 +135,9 @@ test("materializeEmail writes created_by as uuid not actor email", async () => {
   });
   assert.ok("email" in result, `expected email row, got ${JSON.stringify(result)}`);
   assert.equal(tables.emails.length, 1);
-  assertUuid(tables.emails[0].created_by, "emails.created_by");
-  assert.equal(tables.emails[0].created_by, ACTOR_USER_ID);
-  assert.notEqual(tables.emails[0].created_by, ACTOR_EMAIL);
+  assert.equal(tables.emails[0].created_by, undefined);
+  assert.equal(tables.emails[0].metadata?.created_by_user_id, ACTOR_USER_ID);
+  assert.equal(tables.emails[0].metadata?.created_by_email, ACTOR_EMAIL);
 });
 
 test("EAB-06 unapproved send blocked", () => {
