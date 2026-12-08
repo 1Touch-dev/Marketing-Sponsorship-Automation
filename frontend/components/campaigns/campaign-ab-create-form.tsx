@@ -23,6 +23,7 @@ export type CampaignOption = {
   description: string | null;
   company_name: string | null;
   created_at: string | null;
+  status: string | null;
 };
 
 function pitchFromCampaign(c: CampaignOption | undefined): { subject: string; body: string } {
@@ -64,7 +65,7 @@ function CampaignSearchPicker({
   }
 
   return (
-    <div className="relative space-y-1">
+    <div className={`relative space-y-1 ${open ? "z-30" : "z-0"}`}>
       <Label htmlFor={id}>{label}</Label>
       <div className="relative">
         <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
@@ -90,11 +91,11 @@ function CampaignSearchPicker({
       </div>
       {open && (
         <div
-          className="absolute z-50 mt-1 max-h-52 w-full overflow-y-auto rounded-md border bg-popover shadow-lg"
+          className="absolute left-0 right-0 z-50 mt-1 max-h-52 w-full overflow-y-auto rounded-md border border-border bg-background shadow-lg"
           data-testid={`${id}-list`}
         >
           {filtered.length === 0 ? (
-            <p className="px-3 py-2 text-sm text-muted-foreground">No matches</p>
+            <p className="bg-background px-3 py-2 text-sm text-muted-foreground">No matches</p>
           ) : (
             filtered.map((c) => {
               const disabled = c.id === disabledId;
@@ -103,11 +104,11 @@ function CampaignSearchPicker({
                   key={c.id}
                   type="button"
                   disabled={disabled}
-                  className={`w-full px-3 py-2 text-left text-sm transition-colors ${
+                  className={`w-full bg-background px-3 py-2 text-left text-sm transition-colors ${
                     disabled
                       ? "cursor-not-allowed text-muted-foreground opacity-50"
                       : "hover:bg-accent"
-                  } ${c.id === value ? "bg-accent/60" : ""}`}
+                  } ${c.id === value ? "bg-accent" : ""}`}
                   onMouseDown={() => pick(c)}
                 >
                   {campaignOptionLabel(c)}
@@ -227,7 +228,7 @@ export function CampaignAbCreateForm({ campaigns }: { campaigns: CampaignOption[
           required
         />
       </div>
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="relative z-20 grid gap-4 sm:grid-cols-2">
         <CampaignSearchPicker
           id="cab-a"
           label="Campaign A"

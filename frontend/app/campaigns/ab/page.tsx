@@ -18,6 +18,7 @@ type CampaignRow = {
   cta: string | null;
   description: string | null;
   created_at: string | null;
+  status: string | null;
   companies: { company_name: string } | { company_name: string }[] | null;
 };
 
@@ -43,7 +44,7 @@ export default async function CampaignAbListPage() {
       .limit(100),
     sb
       .from("campaigns")
-      .select("id, title, summary, cta, description, created_at, companies(company_name)")
+      .select("id, title, summary, cta, description, created_at, status, companies(company_name)")
       .eq("tenant_id", tenantId)
       .order("created_at", { ascending: false })
       .limit(200),
@@ -57,6 +58,7 @@ export default async function CampaignAbListPage() {
     cta: c.cta,
     description: c.description,
     created_at: c.created_at,
+    status: c.status,
     company_name: companyNameFromJoin(c.companies),
   }));
 

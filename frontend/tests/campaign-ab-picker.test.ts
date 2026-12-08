@@ -10,14 +10,16 @@ const googleA: CampaignPickerOption = {
   id: "1",
   title: "Google × Coritiba FC — sponsorship",
   company_name: "Google Brasil",
-  created_at: "2026-03-12T15:00:00Z",
+  created_at: "2026-10-05T15:00:00Z",
+  status: "draft",
 };
 
 const googleB: CampaignPickerOption = {
   id: "2",
   title: "Google × Coritiba FC — sponsorship",
-  company_name: "Alphabet Inc",
-  created_at: "2026-01-05T12:00:00Z",
+  company_name: "Google Brasil",
+  created_at: "2026-10-05T18:30:00Z",
+  status: "active",
 };
 
 const noCompany: CampaignPickerOption = {
@@ -25,16 +27,19 @@ const noCompany: CampaignPickerOption = {
   title: "Orphan campaign",
   company_name: null,
   created_at: null,
+  status: null,
 };
 
-test("campaignOptionLabel includes company and date; duplicates stay distinct", () => {
+test("campaignOptionLabel includes time and status so same-day duplicates differ", () => {
   const a = campaignOptionLabel(googleA);
   const b = campaignOptionLabel(googleB);
   assert.match(a, /Google × Coritiba FC — sponsorship/);
   assert.match(a, /Google Brasil/);
-  assert.match(b, /Alphabet Inc/);
+  assert.match(a, /draft/);
+  assert.match(b, /active/);
   assert.notEqual(a, b);
   assert.match(a, /\d{2}\/\d{2}\/\d{4}/);
+  assert.match(a, /\d{2}:\d{2}/);
 });
 
 test("campaignOptionLabel uses No company and — when missing", () => {
@@ -49,10 +54,11 @@ test("matchesCampaignQuery: empty query matches all", () => {
   assert.equal(matchesCampaignQuery(googleA, "   "), true);
 });
 
-test("matchesCampaignQuery: title and company", () => {
+test("matchesCampaignQuery: title, company, and status", () => {
   assert.equal(matchesCampaignQuery(googleA, "google"), true);
   assert.equal(matchesCampaignQuery(googleA, "BRASIL"), true);
-  assert.equal(matchesCampaignQuery(googleA, "alphabet"), false);
-  assert.equal(matchesCampaignQuery(googleB, "alphabet"), true);
+  assert.equal(matchesCampaignQuery(googleA, "draft"), true);
+  assert.equal(matchesCampaignQuery(googleA, "active"), false);
+  assert.equal(matchesCampaignQuery(googleB, "active"), true);
   assert.equal(matchesCampaignQuery(noCompany, "orphan"), true);
 });
