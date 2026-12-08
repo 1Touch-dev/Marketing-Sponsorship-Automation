@@ -26,7 +26,7 @@ import { ExecutionBriefPanel } from "@/components/proposals/execution-brief-pane
 import { ProposalBrandGraphicsWrapper } from "@/components/proposals/proposal-brand-graphics-wrapper";
 import { fetchProposalImagesForLanding } from "@/lib/proposals/fetch-proposal-images";
 import { getProposalAbMetrics, getProposalEngagementStats, getProposalVisitorBreakdown } from "@/lib/proposals/engagement";
-import { parseProposalAbConfig } from "@/lib/proposals/ab-test";
+import { metricsWindowFromConfig, parseProposalAbConfig } from "@/lib/proposals/ab-test";
 import { ApprovalRoleGate, SalesRoleGate } from "./role-gates";
 import { SaveVersionButton } from "@/components/proposals/save-version-button";
 import { VersionHistoryPanel } from "@/components/proposals/version-history-panel";
@@ -90,9 +90,8 @@ export default async function ProposalDetailPage({ params }: { params: { id: str
   const abConfigParsed = parseProposalAbConfig(
     (proposal as { ab_test_config?: unknown }).ab_test_config,
   );
-  const abMetrics = await getProposalAbMetrics(sb, proposal.id, {
-    since: abConfigParsed?.created_at ?? null,
-  });
+  const abWindow = metricsWindowFromConfig(abConfigParsed);
+  const abMetrics = await getProposalAbMetrics(sb, proposal.id, abWindow);
   const viewCount = engagement.view_count;
 
   // Task 11 — e-signature panel only renders once a contract exists on

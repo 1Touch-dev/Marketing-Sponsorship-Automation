@@ -71,6 +71,17 @@ export async function PUT(req: Request, { params }: { params: { id: string } }) 
   if (!row) return NextResponse.json({ error: "Proposal not found" }, { status: 404 });
 
   const prior = parseProposalAbConfig(row.ab_test_config);
+  if (prior?.status === "winner_selected" || prior?.status === "archived") {
+    return NextResponse.json(
+      {
+        error:
+          prior.status === "winner_selected"
+            ? "Winner already selected; reset the test before editing"
+            : "Test is archived; reset before editing",
+      },
+      { status: 409 },
+    );
+  }
   const next = normalizeAbConfigForSave(parsed.data, prior);
   const { data, error } = await saveConfig(sb, auth.user.tenant_id, params.id, next);
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });

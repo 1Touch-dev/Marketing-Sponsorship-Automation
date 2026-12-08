@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   applyAbDisplay,
   isAbVariant,
+  metricsWindowFromConfig,
   parseAbVariant,
   parseProposalAbConfig,
   resolveProposalAb,
@@ -127,4 +128,29 @@ test("parseProposalAbConfig rejects incomplete", () => {
   });
   assert.ok(ok);
   assert.equal(ok?.status, "running");
+});
+
+test("metricsWindowFromConfig freezes at winner_picked_at or archived_at", () => {
+  assert.deepEqual(metricsWindowFromConfig(null), { since: null, until: null });
+  assert.deepEqual(metricsWindowFromConfig(baseConfig()), {
+    since: "2026-01-01T00:00:00Z",
+    until: null,
+  });
+  assert.deepEqual(
+    metricsWindowFromConfig({
+      ...baseConfig(),
+      status: "winner_selected",
+      winner: "B",
+      winner_picked_at: "2026-02-01T12:00:00Z",
+    }),
+    { since: "2026-01-01T00:00:00Z", until: "2026-02-01T12:00:00Z" },
+  );
+  assert.deepEqual(
+    metricsWindowFromConfig({
+      ...baseConfig(),
+      status: "archived",
+      archived_at: "2026-03-01T00:00:00Z",
+    }),
+    { since: "2026-01-01T00:00:00Z", until: "2026-03-01T00:00:00Z" },
+  );
 });

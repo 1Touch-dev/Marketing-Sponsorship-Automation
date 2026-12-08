@@ -177,6 +177,21 @@ export function applyAbDisplay(opts: {
 
 export const MIN_UNIQUE_VISITORS_FOR_LEADING = 20;
 
+/**
+ * Panel comparison window: [created_at, winner_picked_at|archived_at].
+ * After pick/archive, later traffic must not skew A/B metrics.
+ */
+export function metricsWindowFromConfig(
+  config: ProposalAbTestConfig | null | undefined,
+): { since: string | null; until: string | null } {
+  if (!config?.created_at) return { since: null, until: null };
+  const until =
+    (config.winner_picked_at && config.winner_picked_at.trim()) ||
+    (config.archived_at && config.archived_at.trim()) ||
+    null;
+  return { since: config.created_at, until };
+}
+
 export type AbVariantCounts = { A: number; B: number };
 
 export type ProposalAbLeaderResult =

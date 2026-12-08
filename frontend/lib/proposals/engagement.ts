@@ -13,6 +13,8 @@ export type ProposalAbMetrics = {
   leading: ProposalAbLeaderResult;
 };
 
+type MetricsWindow = { since?: string | null; until?: string | null };
+
 /**
  * Exact A/B view counts from proposal_views (avoids PostgREST's ~1000-row
  * select cap). Null/missing variant is treated as A to match track-view's
@@ -22,6 +24,7 @@ export async function getAbVariantViewCounts(
   sb: ReturnType<typeof supabaseAdmin>,
   proposalId: string,
   since?: string | null,
+  until?: string | null,
 ): Promise<{ A: number; B: number }> {
   try {
     let aQ = sb
@@ -37,6 +40,10 @@ export async function getAbVariantViewCounts(
     if (since) {
       aQ = aQ.gte("created_at", since);
       bQ = bQ.gte("created_at", since);
+    }
+    if (until) {
+      aQ = aQ.lte("created_at", until);
+      bQ = bQ.lte("created_at", until);
     }
     const [aRes, bRes] = await Promise.all([aQ, bQ]);
 
@@ -54,14 +61,17 @@ async function getAbUniqueVisitorCounts(
   sb: ReturnType<typeof supabaseAdmin>,
   proposalId: string,
   since?: string | null,
+  until?: string | null,
 ): Promise<AbVariantCounts> {
   try {
     let q = sb
       .from("proposal_views" as "companies")
       .select("variant, visitor_key" as "id")
       .eq("proposal_id", proposalId)
-      .not("visitor_key" as "id", "is", null);
+      .not("visitor_key" as "id", "is", null)
+      .range(0, 9999);
     if (since) q = q.gte("created_at", since);
+    if (until) q = q.lte("created_at", until);
     const { data, error } = await q;
     if (error) return { A: 0, B: 0 };
     const rows = (data as unknown as Array<{ variant: string | null; visitor_key: string | null }>) ?? [];
@@ -82,6 +92,7 @@ async function getAbInterestCounts(
   sb: ReturnType<typeof supabaseAdmin>,
   proposalId: string,
   since?: string | null,
+  until?: string | null,
 ): Promise<AbVariantCounts> {
   try {
     let aQ = sb
@@ -98,6 +109,10 @@ async function getAbInterestCounts(
       aQ = aQ.gte("created_at", since);
       bQ = bQ.gte("created_at", since);
     }
+    if (until) {
+      aQ = aQ.lte("created_at", until);
+      bQ = bQ.lte("created_at", until);
+    }
     const [aRes, bRes] = await Promise.all([aQ, bQ]);
     if (aRes.error || bRes.error) return { A: 0, B: 0 };
     return { A: aRes.count ?? 0, B: bRes.count ?? 0 };
@@ -106,17 +121,18 @@ async function getAbInterestCounts(
   }
 }
 
-/** Full A/B panel metrics since test created_at (unique visitors threshold for leading). */
+/** Full A/B panel metrics in [created_at, winner_picked_at|archived_at]. */
 export async function getProposalAbMetrics(
   sb: ReturnType<typeof supabaseAdmin>,
   proposalId: string,
-  opts?: { since?: string | null },
+  opts?: MetricsWindow,
 ): Promise<ProposalAbMetrics> {
   const since = opts?.since ?? null;
+  const until = opts?.until ?? null;
   const [views, unique_visitors, interests] = await Promise.all([
-    getAbVariantViewCounts(sb, proposalId, since),
-    getAbUniqueVisitorCounts(sb, proposalId, since),
-    getAbInterestCounts(sb, proposalId, since),
+    getAbVariantViewCounts(sb, proposalId, since, until),
+    getAbUniqueVisitorCounts(sb, proposalId, since, until),
+    getAbInterestCounts(sb, proposalId, since, until),
   ]);
   return {
     views,
