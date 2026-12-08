@@ -11,6 +11,24 @@ import {
 
 export const dynamic = "force-dynamic";
 
+type CampaignRow = {
+  id: string;
+  title: string;
+  summary: string | null;
+  cta: string | null;
+  description: string | null;
+  created_at: string | null;
+  companies: { company_name: string } | { company_name: string }[] | null;
+};
+
+function companyNameFromJoin(
+  companies: CampaignRow["companies"],
+): string | null {
+  if (!companies) return null;
+  if (Array.isArray(companies)) return companies[0]?.company_name ?? null;
+  return companies.company_name ?? null;
+}
+
 export default async function CampaignAbListPage() {
   const sb = supabaseAdmin();
   const tenantId = await resolveTenantId();
@@ -25,14 +43,22 @@ export default async function CampaignAbListPage() {
       .limit(100),
     sb
       .from("campaigns")
-      .select("id, title, summary, cta, description")
+      .select("id, title, summary, cta, description, created_at, companies(company_name)")
       .eq("tenant_id", tenantId)
       .order("created_at", { ascending: false })
       .limit(200),
   ]);
 
   const list = error ? [] : tests ?? [];
-  const options = (campaigns ?? []) as CampaignOption[];
+  const options: CampaignOption[] = ((campaigns ?? []) as CampaignRow[]).map((c) => ({
+    id: c.id,
+    title: c.title,
+    summary: c.summary,
+    cta: c.cta,
+    description: c.description,
+    created_at: c.created_at,
+    company_name: companyNameFromJoin(c.companies),
+  }));
 
   return (
     <>

@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import { Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import {
@@ -9,6 +10,10 @@ import {
   parseRecipientPaste,
   textNeedsFirstNameMerge,
 } from "@/lib/email-ab/merge";
+import {
+  campaignOptionLabel,
+  matchesCampaignQuery,
+} from "@/lib/campaigns/ab-picker";
 
 export type CampaignOption = {
   id: string;
@@ -16,6 +21,8 @@ export type CampaignOption = {
   summary: string | null;
   cta: string | null;
   description: string | null;
+  company_name: string | null;
+  created_at: string | null;
 };
 
 function pitchFromCampaign(c: CampaignOption | undefined): { subject: string; body: string } {
@@ -24,6 +31,99 @@ function pitchFromCampaign(c: CampaignOption | undefined): { subject: string; bo
   const parts = [c.summary, c.description, c.cta ? `CTA: ${c.cta}` : null].filter(Boolean);
   const body = parts.length > 0 ? `<p>${parts.join("</p><p>")}</p>` : `<p>${subject}</p>`;
   return { subject, body };
+}
+
+function CampaignSearchPicker({
+  id,
+  label,
+  campaigns,
+  value,
+  disabledId,
+  onChange,
+}: {
+  id: string;
+  label: string;
+  campaigns: CampaignOption[];
+  value: string;
+  disabledId: string;
+  onChange: (id: string) => void;
+}) {
+  const selected = campaigns.find((c) => c.id === value);
+  const [query, setQuery] = useState("");
+  const [open, setOpen] = useState(false);
+
+  const filtered = useMemo(() => {
+    return campaigns.filter((c) => matchesCampaignQuery(c, query)).slice(0, 50);
+  }, [campaigns, query]);
+
+  function pick(c: CampaignOption) {
+    if (c.id === disabledId) return;
+    onChange(c.id);
+    setQuery("");
+    setOpen(false);
+  }
+
+  return (
+    <div className="relative space-y-1">
+      <Label htmlFor={id}>{label}</Label>
+      <div className="relative">
+        <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+        <input
+          id={id}
+          type="search"
+          autoComplete="off"
+          className="mt-1 w-full rounded-md border bg-background py-1.5 pl-8 pr-3 text-sm"
+          placeholder="Search by title or company…"
+          value={open || query ? query : selected ? campaignOptionLabel(selected) : ""}
+          onChange={(e) => {
+            setQuery(e.target.value);
+            setOpen(true);
+            if (!e.target.value) onChange("");
+          }}
+          onFocus={() => {
+            setQuery("");
+            setOpen(true);
+          }}
+          onBlur={() => setTimeout(() => setOpen(false), 150)}
+          data-testid={id}
+        />
+      </div>
+      {open && (
+        <div
+          className="absolute z-50 mt-1 max-h-52 w-full overflow-y-auto rounded-md border bg-popover shadow-lg"
+          data-testid={`${id}-list`}
+        >
+          {filtered.length === 0 ? (
+            <p className="px-3 py-2 text-sm text-muted-foreground">No matches</p>
+          ) : (
+            filtered.map((c) => {
+              const disabled = c.id === disabledId;
+              return (
+                <button
+                  key={c.id}
+                  type="button"
+                  disabled={disabled}
+                  className={`w-full px-3 py-2 text-left text-sm transition-colors ${
+                    disabled
+                      ? "cursor-not-allowed text-muted-foreground opacity-50"
+                      : "hover:bg-accent"
+                  } ${c.id === value ? "bg-accent/60" : ""}`}
+                  onMouseDown={() => pick(c)}
+                >
+                  {campaignOptionLabel(c)}
+                </button>
+              );
+            })
+          )}
+        </div>
+      )}
+      {selected && !open && (
+        <p className="text-xs text-muted-foreground truncate" title={campaignOptionLabel(selected)}>
+          Selected: {campaignOptionLabel(selected)}
+        </p>
+      )}
+    </div>
+  );
 }
 
 export function CampaignAbCreateForm({ campaigns }: { campaigns: CampaignOption[] }) {
@@ -128,40 +228,22 @@ export function CampaignAbCreateForm({ campaigns }: { campaigns: CampaignOption[
         />
       </div>
       <div className="grid gap-4 sm:grid-cols-2">
-        <div>
-          <Label htmlFor="cab-a">Campaign A</Label>
-          <select
-            id="cab-a"
-            className="mt-1 w-full rounded-md border bg-background px-3 py-1.5 text-sm"
-            value={campaignAId}
-            onChange={(e) => setCampaignAId(e.target.value)}
-            required
-          >
-            <option value="">Select…</option>
-            {campaigns.map((c) => (
-              <option key={c.id} value={c.id} disabled={c.id === campaignBId}>
-                {c.title}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div>
-          <Label htmlFor="cab-b">Campaign B</Label>
-          <select
-            id="cab-b"
-            className="mt-1 w-full rounded-md border bg-background px-3 py-1.5 text-sm"
-            value={campaignBId}
-            onChange={(e) => setCampaignBId(e.target.value)}
-            required
-          >
-            <option value="">Select…</option>
-            {campaigns.map((c) => (
-              <option key={c.id} value={c.id} disabled={c.id === campaignAId}>
-                {c.title}
-              </option>
-            ))}
-          </select>
-        </div>
+        <CampaignSearchPicker
+          id="cab-a"
+          label="Campaign A"
+          campaigns={campaigns}
+          value={campaignAId}
+          disabledId={campaignBId}
+          onChange={setCampaignAId}
+        />
+        <CampaignSearchPicker
+          id="cab-b"
+          label="Campaign B"
+          campaigns={campaigns}
+          value={campaignBId}
+          disabledId={campaignAId}
+          onChange={setCampaignBId}
+        />
       </div>
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="space-y-2">
