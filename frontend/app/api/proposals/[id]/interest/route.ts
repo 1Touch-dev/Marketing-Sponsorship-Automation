@@ -25,10 +25,30 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
 
   const tenantId = shared.tenant_id ?? CORITIBA_TENANT_ID;
   const details = { contact_name: body.name, contact_email: body.email, contact_phone: body.phone, company: body.company, message: body.message, lgpd_consent: body.lgpdConsent };
+  const rawVariant = body.variant;
+  const variant =
+    rawVariant === "A" || rawVariant === "B" ? (rawVariant as "A" | "B") : null;
+  if (rawVariant != null && rawVariant !== "" && variant === null) {
+    return NextResponse.json({ error: "variant must be A or B" }, { status: 400 });
+  }
+  const visitorKey =
+    typeof body.visitor_key === "string" && body.visitor_key.trim()
+      ? body.visitor_key.trim()
+      : null;
   // A lead's details are personal data, so they are kept in a table they can be erased from, and the
   // permanent audit log holds only a reference. Before migration 0069 the table does not exist, and the
   // details are then kept in the log as before so that no submission is lost.
-  const stored = await sb.from("proposal_interests" as "companies").insert({ tenant_id: tenantId, proposal_id: params.id, ...details } as never).select("id").single();
+  const stored = await sb
+    .from("proposal_interests" as "companies")
+    .insert({
+      tenant_id: tenantId,
+      proposal_id: params.id,
+      ...details,
+      ...(variant ? { variant } : {}),
+      ...(visitorKey ? { visitor_key: visitorKey } : {}),
+    } as never)
+    .select("id")
+    .single();
   const interestId = (stored.data as { id?: string } | null)?.id ?? null;
   await recordAudit({
     actor: externalActor(`proposal viewer: ${String(body.name ?? "unnamed").slice(0, 60)}`, `lead:${logFingerprint(body.email) ?? "anonymous"}`),

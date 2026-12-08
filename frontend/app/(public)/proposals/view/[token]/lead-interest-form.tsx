@@ -9,9 +9,17 @@ interface LeadInterestFormProps {
   token: string;
   companyName?: string;
   clubName?: string;
+  /** Omit on staff preview (?v=) so interests are not attributed to a variant. */
+  variant?: "A" | "B" | null;
 }
 
-export function LeadInterestForm({ proposalId, token, companyName = "", clubName = "o clube" }: LeadInterestFormProps) {
+export function LeadInterestForm({
+  proposalId,
+  token,
+  companyName = "",
+  clubName = "o clube",
+  variant = null,
+}: LeadInterestFormProps) {
   const [name, setName] = useState("");
   const [company, setCompany] = useState(companyName);
   const [email, setEmail] = useState("");
@@ -33,7 +41,17 @@ export function LeadInterestForm({ proposalId, token, companyName = "", clubName
       const res = await fetch(`/api/proposals/${proposalId}/interest`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ token, name, company, email, phone, message, lgpdConsent, visitor_key: getOrCreateVisitorKey() }),
+        body: JSON.stringify({
+          token,
+          name,
+          company,
+          email,
+          phone,
+          message,
+          lgpdConsent,
+          visitor_key: getOrCreateVisitorKey(),
+          ...(variant === "A" || variant === "B" ? { variant } : {}),
+        }),
       });
       if (!res.ok) throw new Error("Erro ao enviar");
       setStatus("success");

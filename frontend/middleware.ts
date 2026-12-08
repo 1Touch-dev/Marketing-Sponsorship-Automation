@@ -6,6 +6,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { isPublicPath } from "@/lib/auth/public-surface";
 import { sessionCookieOptions, withSessionCookieOptions } from "@/lib/auth/session-cookie";
 import { pathNeedsNoIndexHeader } from "@/lib/seo/noindex";
+import { ensureProposalAbCookie } from "@/lib/proposals/ab-cookie";
 
 function withOptionalNoIndex(res: NextResponse, pathname: string): NextResponse {
   if (pathNeedsNoIndexHeader(pathname)) {
@@ -19,7 +20,12 @@ export async function middleware(req: NextRequest) {
 
   // Skip auth for static assets and public paths
   if (isPublicPath(pathname)) {
-    return withOptionalNoIndex(NextResponse.next(), pathname);
+    const res = withOptionalNoIndex(NextResponse.next(), pathname);
+    const shareMatch = pathname.match(/^\/proposals\/view\/([^/]+)\/?$/);
+    if (shareMatch?.[1]) {
+      await ensureProposalAbCookie(req, res, decodeURIComponent(shareMatch[1]));
+    }
+    return res;
   }
 
   const res = withOptionalNoIndex(NextResponse.next(), pathname);

@@ -1,5 +1,17 @@
 import { supabaseAdmin } from "@/lib/supabase/server";
 import { isMissingMigration } from "@/lib/proposals/revision-store";
+import {
+  suggestProposalAbLeader,
+  type AbVariantCounts,
+  type ProposalAbLeaderResult,
+} from "@/lib/proposals/ab-test";
+
+export type ProposalAbMetrics = {
+  views: AbVariantCounts;
+  unique_visitors: AbVariantCounts;
+  interests: AbVariantCounts;
+  leading: ProposalAbLeaderResult;
+};
 
 /**
  * Exact A/B view counts from proposal_views (avoids PostgREST's ~1000-row
@@ -9,20 +21,24 @@ import { isMissingMigration } from "@/lib/proposals/revision-store";
 export async function getAbVariantViewCounts(
   sb: ReturnType<typeof supabaseAdmin>,
   proposalId: string,
+  since?: string | null,
 ): Promise<{ A: number; B: number }> {
   try {
-    const [aRes, bRes] = await Promise.all([
-      sb
-        .from("proposal_views" as "companies")
-        .select("id", { count: "exact", head: true })
-        .eq("proposal_id", proposalId)
-        .or("variant.eq.A,variant.is.null"),
-      sb
-        .from("proposal_views" as "companies")
-        .select("id", { count: "exact", head: true })
-        .eq("proposal_id", proposalId)
-        .eq("variant", "B"),
-    ]);
+    let aQ = sb
+      .from("proposal_views" as "companies")
+      .select("id", { count: "exact", head: true })
+      .eq("proposal_id", proposalId)
+      .or("variant.eq.A,variant.is.null");
+    let bQ = sb
+      .from("proposal_views" as "companies")
+      .select("id", { count: "exact", head: true })
+      .eq("proposal_id", proposalId)
+      .eq("variant", "B");
+    if (since) {
+      aQ = aQ.gte("created_at", since);
+      bQ = bQ.gte("created_at", since);
+    }
+    const [aRes, bRes] = await Promise.all([aQ, bQ]);
 
     if (aRes.error && isMissingMigration(aRes.error)) return { A: 0, B: 0 };
     if (bRes.error && isMissingMigration(bRes.error)) return { A: 0, B: 0 };
@@ -32,6 +48,82 @@ export async function getAbVariantViewCounts(
   } catch {
     return { A: 0, B: 0 };
   }
+}
+
+async function getAbUniqueVisitorCounts(
+  sb: ReturnType<typeof supabaseAdmin>,
+  proposalId: string,
+  since?: string | null,
+): Promise<AbVariantCounts> {
+  try {
+    let q = sb
+      .from("proposal_views" as "companies")
+      .select("variant, visitor_key" as "id")
+      .eq("proposal_id", proposalId)
+      .not("visitor_key" as "id", "is", null);
+    if (since) q = q.gte("created_at", since);
+    const { data, error } = await q;
+    if (error) return { A: 0, B: 0 };
+    const rows = (data as unknown as Array<{ variant: string | null; visitor_key: string | null }>) ?? [];
+    const setA = new Set<string>();
+    const setB = new Set<string>();
+    for (const row of rows) {
+      if (!row.visitor_key) continue;
+      if (row.variant === "B") setB.add(row.visitor_key);
+      else setA.add(row.visitor_key);
+    }
+    return { A: setA.size, B: setB.size };
+  } catch {
+    return { A: 0, B: 0 };
+  }
+}
+
+async function getAbInterestCounts(
+  sb: ReturnType<typeof supabaseAdmin>,
+  proposalId: string,
+  since?: string | null,
+): Promise<AbVariantCounts> {
+  try {
+    let aQ = sb
+      .from("proposal_interests" as "companies")
+      .select("id", { count: "exact", head: true })
+      .eq("proposal_id", proposalId)
+      .eq("variant" as "id", "A" as unknown as string);
+    let bQ = sb
+      .from("proposal_interests" as "companies")
+      .select("id", { count: "exact", head: true })
+      .eq("proposal_id", proposalId)
+      .eq("variant" as "id", "B" as unknown as string);
+    if (since) {
+      aQ = aQ.gte("created_at", since);
+      bQ = bQ.gte("created_at", since);
+    }
+    const [aRes, bRes] = await Promise.all([aQ, bQ]);
+    if (aRes.error || bRes.error) return { A: 0, B: 0 };
+    return { A: aRes.count ?? 0, B: bRes.count ?? 0 };
+  } catch {
+    return { A: 0, B: 0 };
+  }
+}
+
+/** Full A/B panel metrics since test created_at (unique visitors threshold for leading). */
+export async function getProposalAbMetrics(
+  sb: ReturnType<typeof supabaseAdmin>,
+  proposalId: string,
+  opts?: { since?: string | null },
+): Promise<ProposalAbMetrics> {
+  const since = opts?.since ?? null;
+  const [views, unique_visitors, interests] = await Promise.all([
+    getAbVariantViewCounts(sb, proposalId, since),
+    getAbUniqueVisitorCounts(sb, proposalId, since),
+    getAbInterestCounts(sb, proposalId, since),
+  ]);
+  return {
+    views,
+    unique_visitors,
+    interests,
+    leading: suggestProposalAbLeader({ uniqueVisitors: unique_visitors, interests }),
+  };
 }
 
 /**
