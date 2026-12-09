@@ -58,7 +58,11 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
 
   const { searchParams } = new URL(req.url);
   const token = searchParams.get("token") ?? "";
-  const variant = searchParams.get("variant") ?? "A";
+  const rawVariant = searchParams.get("variant") ?? "A";
+  if (rawVariant !== "A" && rawVariant !== "B") {
+    return NextResponse.json({ error: "variant must be A or B" }, { status: 400 });
+  }
+  const variant = rawVariant;
   const visitorKey = searchParams.get("visitor_key") || null;
 
   // Public, unauthenticated route (a sponsor viewing the share link): the share token is the credential. A view with a

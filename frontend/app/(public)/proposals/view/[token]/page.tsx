@@ -24,6 +24,12 @@ import { gateCookieName, verifyGateToken } from "@/lib/proposals/access-gate";
 import { sponsorMayRead, sponsorContent, sponsorIntelligence } from "@/lib/portal/safe-view";
 import { approvalIsBroken, loadFrozenRevisions, UNFROZEN_SPONSOR_NOTICE, withFrozen } from "@/lib/proposals/frozen";
 import { getCurrentPlatformUser } from "@/lib/auth/server-permission";
+import {
+  abCookieName,
+  applyAbDisplay,
+  parseProposalAbConfig,
+  resolveProposalAb,
+} from "@/lib/proposals/ab-test";
 
 export const dynamic = "force-dynamic";
 
@@ -72,9 +78,29 @@ export default async function PublicProposalViewPage({
   // no such file); other tenants use whatever they've actually configured.
   const crestUrl = isCoritiba ? "/brand/coritiba_logo.png" : (tenant?.branding.crest_url ?? null);
 
-  // A/B variant — ?v=B triggers Variant B
-  const variant = searchParams?.v === "B" ? "B" : "A";
-  const ctaText = variant === "B" ? "Quero Saber Mais" : "Tenho Interesse";
+  const abConfig = parseProposalAbConfig(
+    (proposal as { ab_test_config?: unknown }).ab_test_config,
+  );
+  const previewV =
+    searchParams?.v === "A" || searchParams?.v === "B" ? searchParams.v : null;
+  const cookieStore = cookies();
+  const cookieVariant = abConfig
+    ? cookieStore.get(abCookieName(proposal.id))?.value ?? null
+    : null;
+  const ab = resolveProposalAb({
+    config: abConfig,
+    previewV,
+    cookieVariant,
+  });
+  const defaultCta = "Tenho Interesse";
+  const display = applyAbDisplay({
+    config: abConfig,
+    applyVariant: ab.applyVariant,
+    originalTitle: String((shownProposal as { title?: string }).title ?? proposal.title ?? ""),
+    defaultCta,
+  });
+  const ctaText = display.ctaText ?? defaultCta;
+  const heroTitle = display.heroTitle;
 
   const approvedImages = await fetchProposalImagesForLanding(proposal.id);
   const roi = await getProposalRoiData(sb, {
@@ -124,7 +150,6 @@ export default async function PublicProposalViewPage({
   // gated content never reaches the initial HTML response for a browser
   // that hasn't passed the gate, rather than just hiding it client-side.
   if (p.access_gate_enabled) {
-    const cookieStore = cookies();
     const gatePassed = verifyGateToken(params.token, cookieStore.get(gateCookieName(params.token))?.value);
     if (!gatePassed) {
       return (
@@ -152,7 +177,9 @@ export default async function PublicProposalViewPage({
   return (
     <div className="min-h-screen w-full bg-white pb-24">
       <title>{p.title} — {company?.company_name ?? clubName}</title>
-      <ViewTracker proposalId={p.id} token={params.token} variant={variant} />
+      {ab.trackVariant && (
+        <ViewTracker proposalId={p.id} token={params.token} variant={ab.trackVariant} />
+      )}
       {/* ─── Minimal branded header — print:hidden ─── */}
       <div className="sticky top-0 z-[60] w-full bg-white/95 backdrop-blur-md border-b border-slate-100 px-6 py-3 print:hidden">
         <div className="max-w-5xl mx-auto flex items-center justify-between">
@@ -178,9 +205,9 @@ export default async function PublicProposalViewPage({
             </div>
           </div>
           <div className="flex items-center gap-2">
-            {variant === "B" && (
+            {ab.preview && ab.applyVariant && (
               <span className="print:hidden inline-flex items-center rounded-full bg-indigo-100 text-indigo-700 text-[10px] font-semibold px-2 py-0.5 border border-indigo-200">
-                Variant B
+                Preview {ab.applyVariant}
               </span>
             )}
             <PrintButton label="Salvar como PDF" />
@@ -193,12 +220,18 @@ export default async function PublicProposalViewPage({
       <ProposalLandingPage
         proposal={{
           id: p.id,
-          title: p.title,
+          title: heroTitle,
           status: p.status,
           version: p.version,
           created_at: p.created_at,
           // Only what a sponsor may read: the club's internal cost estimates and any other stray keys stay behind.
-          content: sponsorContent(p.content) as ProposalContent,
+          content: (() => {
+            const base = sponsorContent(p.content) as ProposalContent;
+            if (abConfig?.element === "hero_text" && ab.applyVariant) {
+              return { ...base, title: heroTitle };
+            }
+            return base;
+          })(),
           strategy_variants: [],
           pricing_tiers: [],
           visual_prompts: p.visual_prompts,
@@ -240,7 +273,13 @@ export default async function PublicProposalViewPage({
       <FulfillmentSection fulfillment={fulfillment} />
 
       {/* ─── Lead Capture Form — before sticky CTA ─── */}
-      <LeadInterestForm proposalId={p.id} token={params.token} companyName={company?.company_name ?? ""} clubName={clubName} />
+      <LeadInterestForm
+        proposalId={p.id}
+        token={params.token}
+        companyName={company?.company_name ?? ""}
+        clubName={clubName}
+        variant={ab.trackVariant}
+      />
 
       {/* ─── Sponsor CTA strip — fixed at bottom ─── */}
       <div className="print:hidden fixed bottom-0 left-0 right-0 z-50 bg-gradient-to-r from-[#003300] via-[#006B3F] to-[#004d00] backdrop-blur-md border-t border-green-700/50 px-4 py-3.5 flex flex-wrap items-center justify-center gap-3 shadow-[0_-4px_30px_rgba(0,107,63,0.3)]">
