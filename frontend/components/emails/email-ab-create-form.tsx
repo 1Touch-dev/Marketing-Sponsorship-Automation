@@ -1,14 +1,18 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
+import { FALLBACK_FIRST_NAME, textNeedsFirstNameMerge } from "@/lib/email-ab/merge";
 import {
-  FALLBACK_FIRST_NAME,
-  parseRecipientPaste,
-  textNeedsFirstNameMerge,
-} from "@/lib/email-ab/merge";
+  audienceIsEmpty,
+  audiencePayload,
+  EMPTY_AUDIENCE,
+  missingFirstNames,
+  type AudienceValue,
+} from "@/lib/email-ab/audience-client";
+import { AbAudiencePicker, AbSkippedSummary } from "@/components/emails/ab-audience-picker";
 
 export function EmailAbCreateForm() {
   const router = useRouter();
@@ -19,22 +23,20 @@ export function EmailAbCreateForm() {
   const [bodyB, setBodyB] = useState("");
   const [percentA, setPercentA] = useState(50);
   const [holdoutPct, setHoldoutPct] = useState(20);
-  const [paste, setPaste] = useState("");
+  const [audience, setAudience] = useState<AudienceValue>(EMPTY_AUDIENCE);
+  const [created, setCreated] = useState<{ id: string; count: number; skipped: any[] } | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const recipients = useMemo(() => parseRecipientPaste(paste), [paste]);
   const needsMerge =
     textNeedsFirstNameMerge(subjectA + bodyA + subjectB + bodyB);
-  const missingNameCount = needsMerge
-    ? recipients.filter((r) => !r.first_name).length
-    : 0;
+  const missingNameCount = needsMerge ? missingFirstNames(audience) : 0;
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
-    if (recipients.length === 0) {
-      setError("Add at least one recipient (one email per line, optional ,FirstName).");
+    if (audienceIsEmpty(audience)) {
+      setError("Pick at least one company or contact, or paste recipients.");
       return;
     }
     setSaving(true);
@@ -51,12 +53,16 @@ export function EmailAbCreateForm() {
           body_b: bodyB,
           percent_a: percentA,
           holdout_pct: holdoutPct,
-          recipients,
+          ...audiencePayload(audience),
         }),
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) {
         setError(json.error ?? "Failed to create");
+        return;
+      }
+      if (Array.isArray(json.skipped) && json.skipped.length > 0) {
+        setCreated({ id: json.data.id, count: json.assignment_count ?? 0, skipped: json.skipped });
         return;
       }
       router.push(`/emails/ab/${json.data.id}`);
@@ -140,19 +146,7 @@ export function EmailAbCreateForm() {
           />
         </div>
       </div>
-      <div>
-        <Label htmlFor="paste">
-          Recipients (one per line: email or email,FirstName — simulator / throwaways only)
-        </Label>
-        <textarea
-          id="paste"
-          className="mt-1 min-h-[100px] w-full rounded-md border bg-background px-3 py-1.5 text-sm font-mono"
-          value={paste}
-          onChange={(e) => setPaste(e.target.value)}
-          placeholder={"success@simulator.amazonses.com,Ana\nbounce@simulator.amazonses.com"}
-          required
-        />
-      </div>
+      <AbAudiencePicker value={audience} onChange={setAudience} idPrefix="ab" />
       {missingNameCount > 0 && (
         <p
           className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900"
@@ -162,12 +156,23 @@ export function EmailAbCreateForm() {
           {"{{nome}}"} / [Nome]. They will get “{FALLBACK_FIRST_NAME}”.
         </p>
       )}
+      {created && (
+        <AbSkippedSummary
+          skipped={created.skipped}
+          count={created.count}
+          openHref={`/emails/ab/${created.id}`}
+          onOpen={() => {
+            router.push(`/emails/ab/${created.id}`);
+            router.refresh();
+          }}
+        />
+      )}
       {error && (
         <p className="text-sm text-destructive" role="alert">
           {error}
         </p>
       )}
-      <Button type="submit" disabled={saving} data-testid="email-ab-create-submit">
+      <Button type="submit" disabled={saving || created !== null} data-testid="email-ab-create-submit">
         {saving ? "Creating…" : "Create A/B test"}
       </Button>
     </form>

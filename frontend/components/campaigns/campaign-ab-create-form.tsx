@@ -5,11 +5,15 @@ import { useRouter } from "next/navigation";
 import { Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
+import { FALLBACK_FIRST_NAME, textNeedsFirstNameMerge } from "@/lib/email-ab/merge";
 import {
-  FALLBACK_FIRST_NAME,
-  parseRecipientPaste,
-  textNeedsFirstNameMerge,
-} from "@/lib/email-ab/merge";
+  audienceIsEmpty,
+  audiencePayload,
+  EMPTY_AUDIENCE,
+  missingFirstNames,
+  type AudienceValue,
+} from "@/lib/email-ab/audience-client";
+import { AbAudiencePicker, AbSkippedSummary } from "@/components/emails/ab-audience-picker";
 import {
   campaignOptionLabel,
   matchesCampaignQuery,
@@ -138,7 +142,8 @@ export function CampaignAbCreateForm({ campaigns }: { campaigns: CampaignOption[
   const [bodyB, setBodyB] = useState("");
   const [percentA, setPercentA] = useState(50);
   const [holdoutPct, setHoldoutPct] = useState(20);
-  const [paste, setPaste] = useState("");
+  const [audience, setAudience] = useState<AudienceValue>(EMPTY_AUDIENCE);
+  const [created, setCreated] = useState<{ id: string; count: number; skipped: any[] } | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -156,9 +161,8 @@ export function CampaignAbCreateForm({ campaigns }: { campaigns: CampaignOption[
     setBodyB(pitch.body);
   }, [campaignBId, byId]);
 
-  const recipients = useMemo(() => parseRecipientPaste(paste), [paste]);
   const needsMerge = textNeedsFirstNameMerge(subjectA + bodyA + subjectB + bodyB);
-  const missingNameCount = needsMerge ? recipients.filter((r) => !r.first_name).length : 0;
+  const missingNameCount = needsMerge ? missingFirstNames(audience) : 0;
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -171,8 +175,8 @@ export function CampaignAbCreateForm({ campaigns }: { campaigns: CampaignOption[
       setError("Campaign A and B must be different.");
       return;
     }
-    if (recipients.length === 0) {
-      setError("Add at least one recipient (one email per line, optional ,FirstName).");
+    if (audienceIsEmpty(audience)) {
+      setError("Pick at least one company or contact, or paste recipients.");
       return;
     }
     setSaving(true);
@@ -191,12 +195,16 @@ export function CampaignAbCreateForm({ campaigns }: { campaigns: CampaignOption[
           body_b: bodyB,
           percent_a: percentA,
           holdout_pct: holdoutPct,
-          recipients,
+          ...audiencePayload(audience),
         }),
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) {
         setError(json.error ?? "Failed to create");
+        return;
+      }
+      if (Array.isArray(json.skipped) && json.skipped.length > 0) {
+        setCreated({ id: json.data.id, count: json.assignment_count ?? 0, skipped: json.skipped });
         return;
       }
       router.push(`/campaigns/ab/${json.data.id}`);
@@ -307,15 +315,7 @@ export function CampaignAbCreateForm({ campaigns }: { campaigns: CampaignOption[
         </div>
       </div>
       <div>
-        <Label htmlFor="cab-paste">Recipients (one per line: email or email,FirstName)</Label>
-        <textarea
-          id="cab-paste"
-          className="mt-1 min-h-[100px] w-full rounded-md border bg-background px-3 py-1.5 text-sm font-mono"
-          value={paste}
-          onChange={(e) => setPaste(e.target.value)}
-          placeholder={"a@example.com,Ana\nb@example.com"}
-        />
-        <p className="mt-1 text-xs text-muted-foreground">{recipients.length} recipient(s) parsed</p>
+        <AbAudiencePicker value={audience} onChange={setAudience} idPrefix="cab" />
         {missingNameCount > 0 && (
           <p
             className="mt-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900"
@@ -326,8 +326,19 @@ export function CampaignAbCreateForm({ campaigns }: { campaigns: CampaignOption[
           </p>
         )}
       </div>
+      {created && (
+        <AbSkippedSummary
+          skipped={created.skipped}
+          count={created.count}
+          openHref={`/campaigns/ab/${created.id}`}
+          onOpen={() => {
+            router.push(`/campaigns/ab/${created.id}`);
+            router.refresh();
+          }}
+        />
+      )}
       {error && <p className="text-sm text-destructive">{error}</p>}
-      <Button type="submit" disabled={saving} data-testid="campaign-ab-create-submit">
+      <Button type="submit" disabled={saving || created !== null} data-testid="campaign-ab-create-submit">
         {saving ? "Creating…" : "Create Campaign A/B test"}
       </Button>
     </form>

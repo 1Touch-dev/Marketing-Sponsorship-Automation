@@ -26,7 +26,7 @@ export default async function EmailAbListPage() {
     <>
       <PageHeader
         title="Email A/B tests"
-        description="Split a list across two subject/body variants. Reply rate is primary. Simulator addresses only until approved."
+        description="Split an audience across two subject/body variants. Pick companies or contacts, or paste a list. Reply rate is primary. Nothing is sent until you approve it."
       />
       <p className="mb-4 text-sm">
         <Link href="/emails" className="text-primary underline-offset-2 hover:underline">
@@ -53,8 +53,8 @@ export default async function EmailAbListPage() {
           title="No A/B tests yet"
           description={
             migrationNeeded
-              ? "Apply 0081_email_ab_tests.sql, then create a test with a paste list of recipients."
-              : "Create one above with a paste list of recipients."
+              ? "Apply 0081_email_ab_tests.sql, then create a test from companies, contacts or a pasted list."
+              : "Create one above from companies, contacts or a pasted list."
           }
         />
       ) : (
