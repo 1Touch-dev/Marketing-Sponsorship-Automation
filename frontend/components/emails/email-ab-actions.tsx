@@ -79,11 +79,24 @@ export function EmailAbActions({ detail }: { detail: Detail }) {
 
       <EmailAbResults metrics={detail.metrics} suggestion={detail.suggestion} />
 
+      <p className="text-xs text-muted-foreground" data-testid="email-ab-approve-hint">
+        Approving unlocks send for the queued test wave ({testQueued} left). Recipients may be real company
+        contacts — not only simulators. Send still asks SES; blocked addresses are checked again at send.
+      </p>
       <div className="flex flex-wrap gap-2">
         <Button
           data-testid="email-ab-approve-test"
           disabled={!!busy || !["draft", "stopped"].includes(t.status)}
-          onClick={() => call("approve-test")}
+          onClick={() => {
+            if (
+              !window.confirm(
+                `Approve the test wave for ${detail.counts.test} recipient(s)? This unlocks sending to those addresses (including real contacts if you picked companies/contacts). Nothing is emailed until you click Send.`,
+              )
+            ) {
+              return;
+            }
+            void call("approve-test");
+          }}
         >
           {busy === "approve-test" ? "…" : "1. Approve test wave"}
         </Button>
