@@ -81,7 +81,7 @@ export function EmailAbActions({ detail }: { detail: Detail }) {
 
       <p className="text-xs text-muted-foreground" data-testid="email-ab-approve-hint">
         Approving unlocks send for the queued test wave ({testQueued} left). Recipients may be real company
-        contacts — not only simulators. Send still asks SES; blocked addresses are checked again at send.
+        contacts — not only simulators. Blocked or opted-out addresses are checked again at send.
       </p>
       <div className="flex flex-wrap gap-2">
         <Button
@@ -154,7 +154,17 @@ export function EmailAbActions({ detail }: { detail: Detail }) {
         <Button
           data-testid="email-ab-approve-winner"
           disabled={!!busy || !t.winner || !["winner_selected", "stopped"].includes(t.status)}
-          onClick={() => call("approve-winner")}
+          onClick={() => {
+            const holdout = detail.counts.holdout ?? 0;
+            if (
+              !window.confirm(
+                `Approve the winner wave for ${holdout} holdout recipient(s)? This unlocks sending the winning variant to those addresses (including real contacts if you picked companies/contacts). Nothing is emailed until you click Send.`,
+              )
+            ) {
+              return;
+            }
+            void call("approve-winner");
+          }}
         >
           2. Approve winner wave
         </Button>
