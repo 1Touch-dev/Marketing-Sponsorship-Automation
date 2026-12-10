@@ -87,7 +87,7 @@ export default async function CampaignAbListPage() {
       {list.length === 0 ? (
         <EmptyState
           title="No campaign A/B tests yet"
-          description="Pick two campaigns, paste recipients, and create a test above."
+          description="Pick two campaigns, choose companies, contacts or a pasted list, and create a test above."
         />
       ) : (
         <div className="space-y-2" data-testid="campaign-ab-list">

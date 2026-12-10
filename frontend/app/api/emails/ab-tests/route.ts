@@ -1,38 +1,15 @@
 import { NextResponse } from "next/server";
-import { z } from "zod";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import { requirePermission } from "@/lib/auth/server-permission";
 import { recordAudit } from "@/lib/audit/log";
 import { userActor } from "@/lib/identity/actor";
 import { planAssignments } from "@/lib/email-ab/assign";
+import { resolveAudience, summarizeSkipped } from "@/lib/email-ab/audience";
+import { createSchema } from "@/lib/email-ab/create-schema";
 import { unresolvedExcludingMergeTokens } from "@/lib/email-ab/merge";
 import { normalizeAbKind, validateCampaignKindIds } from "@/lib/email-ab/kind";
 
 export const runtime = "nodejs";
-
-const createSchema = z.object({
-  name: z.string().min(1).max(200),
-  kind: z.enum(["email", "campaign"]).optional(),
-  campaign_a_id: z.string().uuid().nullable().optional(),
-  campaign_b_id: z.string().uuid().nullable().optional(),
-  subject_a: z.string().min(1),
-  body_a: z.string().min(1),
-  subject_b: z.string().min(1),
-  body_b: z.string().min(1),
-  percent_a: z.number().int().min(0).max(100).optional(),
-  holdout_pct: z.number().int().min(0).max(100).optional(),
-  recipients: z
-    .array(
-      z.object({
-        email: z.string().email(),
-        contact_id: z.string().uuid().nullable().optional(),
-        company_id: z.string().uuid().nullable().optional(),
-        first_name: z.string().max(120).nullable().optional(),
-      }),
-    )
-    .min(1)
-    .max(500),
-});
 
 const LIST_COLS =
   "id, name, status, winner, percent_a, holdout_pct, kind, campaign_a_id, campaign_b_id, created_at, started_at, completed_at";
@@ -126,6 +103,17 @@ export async function POST(req: Request) {
   }
 
   const sb = supabaseAdmin();
+
+  // Resolve who is in the test BEFORE writing anything, so a bad audience leaves no orphan test.
+  const audience = await resolveAudience(sb, auth.user.tenant_id, {
+    company_ids: parsed.data.company_ids,
+    contact_ids: parsed.data.contact_ids,
+    recipients: parsed.data.recipients,
+  });
+  if (!audience.ok) {
+    return NextResponse.json({ error: audience.error, skipped: audience.skipped }, { status: audience.status });
+  }
+
   const percent_a = parsed.data.percent_a ?? 50;
   const holdout_pct = parsed.data.holdout_pct ?? 20;
   const now = new Date().toISOString();
@@ -159,7 +147,7 @@ export async function POST(req: Request) {
 
   const plans = planAssignments({
     testId: test.id,
-    recipients: parsed.data.recipients,
+    recipients: audience.recipients,
     percentA: percent_a,
     holdoutPct: holdout_pct,
   });
@@ -169,16 +157,13 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "No valid recipients after dedupe" }, { status: 400 });
   }
 
-  const firstByEmail = new Map(
-    parsed.data.recipients.map((r) => [r.email.trim().toLowerCase(), r.first_name?.trim() || null]),
-  );
   const rows = plans.map((p) => ({
     tenant_id: auth.user.tenant_id,
     ab_test_id: test.id,
     email: p.email,
     contact_id: p.contact_id,
     company_id: p.company_id,
-    first_name: p.first_name ?? firstByEmail.get(p.email) ?? null,
+    first_name: p.first_name ?? null,
     variant: p.variant,
     wave: p.wave,
     status: "queued",
@@ -207,8 +192,15 @@ export async function POST(req: Request) {
       holdout_pct,
       test_wave: plans.filter((p) => p.wave === "test").length,
       holdout: plans.filter((p) => p.wave === "holdout").length,
+      company_picks: parsed.data.company_ids?.length ?? 0,
+      contact_picks: parsed.data.contact_ids?.length ?? 0,
+      pasted: parsed.data.recipients?.length ?? 0,
+      skipped: summarizeSkipped(audience.skipped),
     },
   });
 
-  return NextResponse.json({ data: test, assignment_count: plans.length }, { status: 201 });
+  return NextResponse.json(
+    { data: test, assignment_count: plans.length, skipped: audience.skipped },
+    { status: 201 },
+  );
 }
