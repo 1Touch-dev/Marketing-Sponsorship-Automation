@@ -18,7 +18,12 @@ const MODES: Array<{ id: AudienceMode; label: string }> = [
 ];
 
 /** Debounced first-50 search against /api/emails/ab-audience. */
-function useSearch<T>(type: "companies" | "contacts", q: string, enabled: boolean) {
+function useSearch<T>(
+  type: "companies" | "contacts",
+  q: string,
+  enabled: boolean,
+  withContactsOnly?: boolean,
+) {
   const [rows, setRows] = useState<T[]>([]);
   const [loading, setLoading] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -28,7 +33,11 @@ function useSearch<T>(type: "companies" | "contacts", q: string, enabled: boolea
     setLoading(true);
     const t = setTimeout(async () => {
       try {
-        const res = await fetch(`/api/emails/ab-audience?type=${type}&q=${encodeURIComponent(q)}`);
+        const params = new URLSearchParams({ type, q });
+        if (type === "companies") {
+          params.set("with_contacts", withContactsOnly === false ? "0" : "1");
+        }
+        const res = await fetch(`/api/emails/ab-audience?${params.toString()}`);
         const json = await res.json().catch(() => ({}));
         if (!alive) return;
         if (!res.ok) {
@@ -48,7 +57,7 @@ function useSearch<T>(type: "companies" | "contacts", q: string, enabled: boolea
       alive = false;
       clearTimeout(t);
     };
-  }, [type, q, enabled]);
+  }, [type, q, enabled, withContactsOnly]);
   return { rows, loading, err };
 }
 
@@ -64,7 +73,13 @@ export function AbAudiencePicker({
   pastePlaceholder?: string;
 }) {
   const [q, setQ] = useState("");
-  const companies = useSearch<PickedCompany & { industry?: string | null }>("companies", q, value.mode === "companies");
+  const [withContactsOnly, setWithContactsOnly] = useState(true);
+  const companies = useSearch<PickedCompany & { industry?: string | null }>(
+    "companies",
+    q,
+    value.mode === "companies",
+    withContactsOnly,
+  );
   const contacts = useSearch<{
     id: string;
     email: string;
@@ -140,6 +155,17 @@ export function AbAudiencePicker({
             className="w-full rounded-md border bg-background px-3 py-1.5 text-sm"
             data-testid="ab-audience-search"
           />
+          {value.mode === "companies" && (
+            <label className="flex cursor-pointer items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={withContactsOnly}
+                onChange={(e) => setWithContactsOnly(e.target.checked)}
+                data-testid="ab-with-contacts-only"
+              />
+              Only companies with contacts
+            </label>
+          )}
           {(value.mode === "companies" ? companies.err : contacts.err) && (
             <p className="text-sm text-destructive" role="alert">
               {value.mode === "companies" ? companies.err : contacts.err}

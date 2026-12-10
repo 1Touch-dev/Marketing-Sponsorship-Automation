@@ -12,6 +12,8 @@ import {
   audienceIsEmpty,
   audiencePayload,
   missingFirstNames,
+  parseWithContactsParam,
+  rankCompaniesForPicker,
   EMPTY_AUDIENCE,
 } from "../lib/email-ab/audience-client";
 
@@ -283,4 +285,86 @@ test("CLI-02 estimate is an upper bound for companies; empty/missing-name helper
   assert.equal(audienceIsEmpty(v), false);
   assert.equal(missingFirstNames({ ...EMPTY_AUDIENCE, mode: "paste", paste: "a@b.test\nc@d.test,Cy" }), 1);
   assert.equal(missingFirstNames({ ...EMPTY_AUDIENCE, mode: "contacts", contacts: [{ id: "1", email: "e", name: null, company_name: null }] }), 1);
+});
+
+// ── company picker ranking ──
+const rankCompanies = [
+  { id: "z", name: "Zebra Co" },
+  { id: "a", name: "Alpha Co" },
+  { id: "m", name: "Mid Co" },
+  { id: "b", name: "Beta Co" },
+];
+const rankCounts = { z: 1, a: 0, m: 5, b: 0 };
+
+test("RANK-01 empty q: with-contacts first by count desc, then A–Z zeros", () => {
+  const ranked = rankCompaniesForPicker({
+    companies: rankCompanies,
+    counts: rankCounts,
+    q: "",
+    withContactsOnly: false,
+    limit: 50,
+  });
+  assert.deepEqual(
+    ranked.map((c) => ({ id: c.id, contact_count: c.contact_count })),
+    [
+      { id: "m", contact_count: 5 },
+      { id: "z", contact_count: 1 },
+      { id: "a", contact_count: 0 },
+      { id: "b", contact_count: 0 },
+    ],
+  );
+  assert.ok(ranked.length <= 50);
+});
+
+test("RANK-02 withContactsOnly drops zero-count rows", () => {
+  const ranked = rankCompaniesForPicker({
+    companies: rankCompanies,
+    counts: rankCounts,
+    q: "",
+    withContactsOnly: true,
+    limit: 50,
+  });
+  assert.deepEqual(
+    ranked.map((c) => c.id),
+    ["m", "z"],
+  );
+  assert.ok(ranked.every((c) => c.contact_count > 0));
+});
+
+test("RANK-03 non-empty q preserves input order; filter still drops zeros", () => {
+  const searched = [
+    { id: "a", name: "Alpha Co" },
+    { id: "m", name: "Mid Co" },
+    { id: "b", name: "Beta Co" },
+  ];
+  const keepOrder = rankCompaniesForPicker({
+    companies: searched,
+    counts: rankCounts,
+    q: "Co",
+    withContactsOnly: false,
+    limit: 50,
+  });
+  assert.deepEqual(
+    keepOrder.map((c) => c.id),
+    ["a", "m", "b"],
+  );
+  const filtered = rankCompaniesForPicker({
+    companies: searched,
+    counts: rankCounts,
+    q: "Co",
+    withContactsOnly: true,
+    limit: 50,
+  });
+  assert.deepEqual(
+    filtered.map((c) => c.id),
+    ["m"],
+  );
+});
+
+test("RANK-04 parseWithContactsParam defaults on; 0/false off", () => {
+  assert.equal(parseWithContactsParam(null), true);
+  assert.equal(parseWithContactsParam(""), true);
+  assert.equal(parseWithContactsParam("1"), true);
+  assert.equal(parseWithContactsParam("0"), false);
+  assert.equal(parseWithContactsParam("false"), false);
 });
