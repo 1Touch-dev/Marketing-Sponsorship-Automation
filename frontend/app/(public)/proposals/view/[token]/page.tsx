@@ -58,11 +58,11 @@ export default async function PublicProposalViewPage({
   if (proposal.status === "rejected") notFound();
 
   const tenantId = (proposal as { tenant_id: string }).tenant_id;
+  const staff = await getCurrentPlatformUser();
 
   // Only a proposal the club has approved is the sponsor's to read. A draft or one still in review can be previewed by a
   // signed-in member of this club, and by nobody else who happens to hold the link.
   if (!sponsorMayRead(proposal as { status: string; approved_revision_id?: string | null })) {
-    const staff = await getCurrentPlatformUser();
     if (!staff || staff.tenant_id !== tenantId) notFound();
   }
   // What the sponsor reads is the frozen revision that was approved, not text edited since (lib/proposals/frozen.ts).
@@ -177,7 +177,9 @@ export default async function PublicProposalViewPage({
   return (
     <div className="min-h-screen w-full bg-white pb-24">
       <title>{p.title} — {company?.company_name ?? clubName}</title>
-      <ViewTracker proposalId={p.id} token={params.token} variant={ab.trackVariant ?? "A"} />
+      {!staff && (
+        <ViewTracker proposalId={p.id} token={params.token} variant={ab.trackVariant ?? "A"} />
+      )}
       {/* ─── Minimal branded header — print:hidden ─── */}
       <div className="sticky top-0 z-[60] w-full bg-white/95 backdrop-blur-md border-b border-slate-100 px-6 py-3 print:hidden">
         <div className="max-w-5xl mx-auto flex items-center justify-between">

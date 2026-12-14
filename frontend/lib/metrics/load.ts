@@ -28,7 +28,14 @@ export async function loadMetrics(sb: Sb, tenantId: string): Promise<MetricsSnap
   monthStart.setDate(1);
   monthStart.setHours(0, 0, 0, 0);
 
-  const sent = () => sb.from("emails").select("id", { count: "exact", head: true }).eq("tenant_id", tenantId).eq("status", "sent");
+  // SES-accepted only — excludes pre-SES rows that were only marked sent in the CRM.
+  const sent = () =>
+    sb
+      .from("emails")
+      .select("id", { count: "exact", head: true })
+      .eq("tenant_id", tenantId)
+      .eq("status", "sent")
+      .not("metadata->>provider_message_id", "is", null);
 
   const [proposalsRes, contractsRes, awaitingEmails, markedSent, sentThisMonth, opened, clicked, packagesRes] = await Promise.all([
     sb.from("proposals").select("id, status").eq("tenant_id", tenantId),
@@ -113,10 +120,10 @@ export async function loadMetrics(sb: Sb, tenantId: string): Promise<MetricsSnap
     add(metric("savings_realized_brl", "brl", null, { caveats: why }));
   }
 
-  // ── Emails: "sent" means logged in the CRM
-  const logged = "Logged in the CRM only: this platform does not email recipients yet.";
-  add(counted("emails_marked_sent", markedSent, { caveats: [logged] }));
-  add(counted("emails_marked_sent_this_month", sentThisMonth, { caveats: [logged] }));
+  // ── Emails: count only SES-accepted sends (provider_message_id), not pre-SES CRM mark-sent
+  const sesCaveat = "Counted only when SES accepted the message (provider_message_id present).";
+  add(counted("emails_marked_sent", markedSent, { caveats: [sesCaveat] }));
+  add(counted("emails_marked_sent_this_month", sentThisMonth, { caveats: [sesCaveat] }));
   add(counted("emails_opened", opened));
   add(counted("emails_clicked", clicked));
   const openRate = markedSent.n !== null && opened.n !== null ? percent(opened.n, markedSent.n) : null;

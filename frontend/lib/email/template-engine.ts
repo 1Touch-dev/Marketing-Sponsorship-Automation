@@ -61,7 +61,8 @@ export function replaceTemplateVariables(
     if (!varKey) return `[${key}]`;
     return vars[varKey] ?? `[${key}]`;
   });
-  return result;
+  // Empty contact_name leaves "Prezado(a) ," — drop the stray space before punctuation.
+  return result.replace(/\s+([,;:.!?])/g, "$1");
 }
 
 export async function loadDefaultEmailTemplate(tenantId: string): Promise<EmailTemplate | null> {

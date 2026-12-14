@@ -676,10 +676,10 @@ export default async function DashboardPage() {
         <div className="rounded-xl border bg-card p-4">
           <div className="flex items-center gap-2 mb-1">
             <CalendarCheck className="h-4 w-4 text-violet-600" />
-            <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Marked Sent This Month</span>
+            <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Sent This Month</span>
           </div>
           <div className="text-xl font-bold text-violet-600">{d.proposalsSentThisMonthCount}</div>
-          <p className="text-[10px] text-muted-foreground mt-0.5">of {d.sentEmailCount} marked sent in total</p>
+          <p className="text-[10px] text-muted-foreground mt-0.5">via SES this month · {d.sentEmailCount} total</p>
         </div>
 
         <div className="rounded-xl border bg-card p-4">
