@@ -58,8 +58,8 @@ export function emailSendPlan(email: Pick<EmailRow, "id" | "recipient" | "subjec
     scope: { company_id: email.company_id, recipient: email.recipient },
     tools: ["send_email"],
     inputs: { email_id: email.id, recipient: email.recipient, subject: email.subject, content_fingerprint: emailFingerprint({ recipient: email.recipient, subject: email.subject, body_text: email.body_text ?? null, body_html: email.body_html ?? null }) },
-    // Truthful on purpose: the platform has no email provider connected yet, so this marks the email sent and logs it in the CRM.
-    expected_effects: ["The email is marked as sent and an activity is logged in the CRM. The platform has no email provider connected, so the recipient is not emailed by it."],
+    // Outreach send goes through the platform mail path (Amazon SES when MAIL_PROVIDER=ses); CRM activity is logged too.
+    expected_effects: ["The email is sent through the platform mail path (Amazon SES when configured) and an activity is logged in the CRM."],
     cost_ceiling_usd: Math.min(0.01, maxCostUsd),
     stop_conditions: ["The recipient is on the do-not-contact list", "The sender is no longer authorized", "The approver no longer has standing", "The plan changed after it was approved"],
   };

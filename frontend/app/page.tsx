@@ -667,10 +667,10 @@ export default async function DashboardPage() {
         <Link href="/emails" className="rounded-xl border bg-card p-4 hover:border-primary/30 transition-all">
           <div className="flex items-center gap-2 mb-1">
             <Send className="h-4 w-4 text-sky-600" />
-            <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Emails Marked Sent</span>
+            <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Emails Sent</span>
           </div>
           <div className="text-xl font-bold text-sky-700">{d.sentEmailCount}</div>
-          <p className="text-[10px] text-muted-foreground mt-0.5">logged in the CRM, not emailed by the platform</p>
+          <p className="text-[10px] text-muted-foreground mt-0.5">sent via SES</p>
         </Link>
 
         <div className="rounded-xl border bg-card p-4">

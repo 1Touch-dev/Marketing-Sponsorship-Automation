@@ -177,9 +177,7 @@ export default async function PublicProposalViewPage({
   return (
     <div className="min-h-screen w-full bg-white pb-24">
       <title>{p.title} — {company?.company_name ?? clubName}</title>
-      {ab.trackVariant && (
-        <ViewTracker proposalId={p.id} token={params.token} variant={ab.trackVariant} />
-      )}
+      <ViewTracker proposalId={p.id} token={params.token} variant={ab.trackVariant ?? "A"} />
       {/* ─── Minimal branded header — print:hidden ─── */}
       <div className="sticky top-0 z-[60] w-full bg-white/95 backdrop-blur-md border-b border-slate-100 px-6 py-3 print:hidden">
         <div className="max-w-5xl mx-auto flex items-center justify-between">
