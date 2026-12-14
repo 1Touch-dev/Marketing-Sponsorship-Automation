@@ -14,7 +14,6 @@ const ROUTE_LABELS: Record<string, string> = {
   "newsletter": "Newsletter",
   "reports": "Reports",
   "settings": "Settings",
-  "mockup-editor": "Mockup Editor",
   "ai-generation": "AI Generation",
   "users": "Login accounts",
   "system": "System",

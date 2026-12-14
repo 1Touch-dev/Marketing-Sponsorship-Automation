@@ -56,7 +56,6 @@ export const T: Record<string, Record<Lang, string>> = {
   "Lei de Incentivo": { pt: "Lei de Incentivo", en: "Tax Incentive Law" },
   "Brand Assets": { pt: "Ativos da Marca", en: "Brand Assets" },
   "AI Image Gen": { pt: "IA Geração de Imagens", en: "AI Image Gen" },
-  "Mockup Editor": { pt: "Editor de Mockup", en: "Mockup Editor" },
   "Asset Library": { pt: "Biblioteca de Mídia", en: "Asset Library" },
   "CRM Sync": { pt: "Sync CRM", en: "CRM Sync" },
   "Workflows": { pt: "Fluxos de Trabalho", en: "Workflows" },

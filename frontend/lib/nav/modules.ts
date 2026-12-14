@@ -61,7 +61,6 @@ export const NAV_MODULES: NavModule[] = [
       { href: "/proposals/bulk-approve", labelKey: "Bulk Approve" },
       { href: "/assets", labelKey: "Asset Library" },
       { href: "/media-generation", labelKey: "AI Image Gen" },
-      { href: "/mockup-editor", labelKey: "Mockup Editor" },
       { href: "/brand-assets", labelKey: "Brand Assets" },
     ],
   },
