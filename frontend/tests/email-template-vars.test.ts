@@ -24,3 +24,11 @@ test("replaceTemplateVariables keeps a named greeting intact", () => {
   });
   assert.equal(out, "Prezado(a) Bruno,");
 });
+
+test("replaceTemplateVariables does not collapse CSS spacing", () => {
+  const html = `<style>.card .title{margin:0 .5em}</style><p>Prezado(a) {{contact_name}},</p>`;
+  const out = replaceTemplateVariables(html, emptyContact);
+  assert.match(out, /\.card \.title/);
+  assert.match(out, /margin:0 \.5em/);
+  assert.match(out, /Prezado\(a\),/);
+});

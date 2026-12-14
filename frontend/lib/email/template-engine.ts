@@ -61,8 +61,11 @@ export function replaceTemplateVariables(
     if (!varKey) return `[${key}]`;
     return vars[varKey] ?? `[${key}]`;
   });
-  // Empty contact_name leaves "Prezado(a) ," — drop the stray space before punctuation.
-  return result.replace(/\s+([,;:.!?])/g, "$1");
+  // Empty contact_name leaves "Prezado(a) ," — fix only that greeting, not CSS/HTML elsewhere.
+  if (!vars.contact_name.trim()) {
+    result = result.replace(/Prezado\(a\)\s+,/gi, "Prezado(a),");
+  }
+  return result;
 }
 
 export async function loadDefaultEmailTemplate(tenantId: string): Promise<EmailTemplate | null> {

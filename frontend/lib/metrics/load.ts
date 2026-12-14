@@ -28,13 +28,13 @@ export async function loadMetrics(sb: Sb, tenantId: string): Promise<MetricsSnap
   monthStart.setDate(1);
   monthStart.setHours(0, 0, 0, 0);
 
-  // SES-accepted only — excludes pre-SES rows that were only marked sent in the CRM.
+  // SES-accepted only — includes opened (status flips on pixel); excludes pre-SES CRM mark-sent.
   const sent = () =>
     sb
       .from("emails")
       .select("id", { count: "exact", head: true })
       .eq("tenant_id", tenantId)
-      .eq("status", "sent")
+      .in("status", ["sent", "opened"])
       .not("metadata->>provider_message_id", "is", null);
 
   const [proposalsRes, contractsRes, awaitingEmails, markedSent, sentThisMonth, opened, clicked, packagesRes] = await Promise.all([

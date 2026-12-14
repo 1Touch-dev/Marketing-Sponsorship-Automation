@@ -64,6 +64,8 @@ export const PUBLIC_SURFACE: PublicEntry[] = [
   R(/^\/api\/intelligence\/enrich$/, "internal-secret", "the app's own call after a website or contact change", /requireCaller/),
   R(/^\/api\/followups\/generate$/, "internal-secret", "the app's own call for a gone-cold follow-up draft", /requireCaller/),
   R(/^\/api\/emails\/generate$/, "internal-secret", "the app's own call for an email-sequence step", /requireCaller/),
+  R(/^\/api\/emails\/[^/]+\/click$/, "none", "tracked link click from an outreach email", /urlAllowedInEmail|body_html/),
+  R(/^\/api\/emails\/[^/]+\/pixel$/, "none", "open-tracking pixel from an outreach email", /opened_at|PIXEL/),
   R(/^\/api\/emails\/[^/]+\/events$/, "internal-secret", "delivery events from the email provider", INTERNAL),
   R(/^\/api\/contracts\/[^/]+\/signers$/, "provider-credential", "signature callbacks; reads check the session in the route", /requirePermission|INTERNAL_API_SECRET|getCurrentPlatformUser|timingSafeEqual/),
   E("/api/newsletter/unsubscribe", "share-token", "the signed unsubscribe link in a newsletter: it names one address and cannot be edited (GET only shows a page; the POST unsubscribes)", /verifyUnsubscribeToken/),

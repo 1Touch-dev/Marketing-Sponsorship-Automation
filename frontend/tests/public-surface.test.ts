@@ -88,6 +88,15 @@ test("niche lead pages are public so AppShell can skip staff chrome", () => {
   assert.equal(isPublicPath("/companies"), null);
 });
 
+test("email click and open-pixel APIs are on the public surface", () => {
+  const click = isPublicPath("/api/emails/x/click");
+  assert.ok(click, "/api/emails/[id]/click is public");
+  assert.equal(click!.guard, "none");
+  const pixel = isPublicPath("/api/emails/x/pixel");
+  assert.ok(pixel, "/api/emails/[id]/pixel is public");
+  assert.equal(pixel!.guard, "none");
+});
+
 test("staff set-password page and forgot/set-password APIs are on the public surface", () => {
   assert.ok(isPublicPath("/auth/set-password"), "/auth/set-password is public");
   assert.equal(isPublicPath("/auth/set-password")!.guard, "none");
