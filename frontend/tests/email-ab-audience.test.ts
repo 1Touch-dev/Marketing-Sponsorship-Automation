@@ -12,8 +12,11 @@ import {
   audienceIsEmpty,
   audiencePayload,
   missingFirstNames,
+  parseWithContactsParam,
+  rankCompaniesForPicker,
   EMPTY_AUDIENCE,
 } from "../lib/email-ab/audience-client";
+import { listCompaniesForAbAudience } from "../lib/email-ab/audience-search";
 
 const T1 = "00000000-0000-0000-0000-000000000001";
 const T2 = "00000000-0000-0000-0000-000000000002";
@@ -42,6 +45,16 @@ function fakeSb(tables: Record<string, Row[]>, opts: { failTable?: string; calls
           opts.calls?.push(`${name}.in(${col}):${vals.length}`);
           assert.ok(vals.length <= ID_CHUNK, `in() chunk too large: ${vals.length}`);
           filters.push((r) => vals.includes(r[col]));
+          return c;
+        },
+        not: (col: string, op: string, v: any) => {
+          if (op === "is" && v === null) filters.push((r) => r[col] != null);
+          else filters.push((r) => r[col] !== v);
+          return c;
+        },
+        ilike: (col: string, pattern: string) => {
+          const raw = pattern.replace(/^%/, "").replace(/%$/, "").toLowerCase();
+          filters.push((r) => String(r[col] ?? "").toLowerCase().includes(raw));
           return c;
         },
         order: (col: string) => (orders.push(col), c),
@@ -284,3 +297,125 @@ test("CLI-02 estimate is an upper bound for companies; empty/missing-name helper
   assert.equal(missingFirstNames({ ...EMPTY_AUDIENCE, mode: "paste", paste: "a@b.test\nc@d.test,Cy" }), 1);
   assert.equal(missingFirstNames({ ...EMPTY_AUDIENCE, mode: "contacts", contacts: [{ id: "1", email: "e", name: null, company_name: null }] }), 1);
 });
+
+// ── company picker ranking ──
+const rankCompanies = [
+  { id: "z", name: "Zebra Co" },
+  { id: "a", name: "Alpha Co" },
+  { id: "m", name: "Mid Co" },
+  { id: "b", name: "Beta Co" },
+];
+const rankCounts = { z: 1, a: 0, m: 5, b: 0 };
+
+test("RANK-01 empty q: with-contacts first by count desc, then A–Z zeros", () => {
+  const ranked = rankCompaniesForPicker({
+    companies: rankCompanies,
+    counts: rankCounts,
+    q: "",
+    withContactsOnly: false,
+    limit: 50,
+  });
+  assert.deepEqual(
+    ranked.map((c) => ({ id: c.id, contact_count: c.contact_count })),
+    [
+      { id: "m", contact_count: 5 },
+      { id: "z", contact_count: 1 },
+      { id: "a", contact_count: 0 },
+      { id: "b", contact_count: 0 },
+    ],
+  );
+  assert.ok(ranked.length <= 50);
+});
+
+test("RANK-02 withContactsOnly drops zero-count rows", () => {
+  const ranked = rankCompaniesForPicker({
+    companies: rankCompanies,
+    counts: rankCounts,
+    q: "",
+    withContactsOnly: true,
+    limit: 50,
+  });
+  assert.deepEqual(
+    ranked.map((c) => c.id),
+    ["m", "z"],
+  );
+  assert.ok(ranked.every((c) => c.contact_count > 0));
+});
+
+test("RANK-03 non-empty q preserves input order; filter still drops zeros", () => {
+  const searched = [
+    { id: "a", name: "Alpha Co" },
+    { id: "m", name: "Mid Co" },
+    { id: "b", name: "Beta Co" },
+  ];
+  const keepOrder = rankCompaniesForPicker({
+    companies: searched,
+    counts: rankCounts,
+    q: "Co",
+    withContactsOnly: false,
+    limit: 50,
+  });
+  assert.deepEqual(
+    keepOrder.map((c) => c.id),
+    ["a", "m", "b"],
+  );
+  const filtered = rankCompaniesForPicker({
+    companies: searched,
+    counts: rankCounts,
+    q: "Co",
+    withContactsOnly: true,
+    limit: 50,
+  });
+  assert.deepEqual(
+    filtered.map((c) => c.id),
+    ["m"],
+  );
+});
+
+test("RANK-04 parseWithContactsParam defaults on; 0/false off", () => {
+  assert.equal(parseWithContactsParam(null), true);
+  assert.equal(parseWithContactsParam(""), true);
+  assert.equal(parseWithContactsParam("1"), true);
+  assert.equal(parseWithContactsParam("0"), false);
+  assert.equal(parseWithContactsParam("false"), false);
+});
+
+// ── listing path (filter before 50 cut) ──
+test("LIST-01 search with_contacts: late contact-bearing match is not dropped after 50 name hits", async () => {
+  const companies: Row[] = [];
+  const contacts: Row[] = [];
+  for (let i = 1; i <= 55; i++) {
+    const id = uid(1000 + i);
+    companies.push({
+      id,
+      tenant_id: T1,
+      company_name: `Banco ${String(i).padStart(2, "0")}`,
+    });
+  }
+  // Only the last match (beyond alphabetical first 50) has contacts.
+  const lateId = uid(1000 + 55);
+  contacts.push({
+    id: uid(2000),
+    tenant_id: T1,
+    company_id: lateId,
+    email: "ops@banco55.test",
+    full_name: "Ops",
+    created_at: "2026-01-01",
+  });
+
+  const sb = fakeSb({ companies, contacts, contact_suppressions: [], contact_channel_checks: [] });
+  const listed = await listCompaniesForAbAudience(sb as any, T1, {
+    q: "Banco",
+    withContactsOnly: true,
+  });
+  assert.ok(listed.ok, listed.ok ? "" : listed.error);
+  if (!listed.ok) return;
+  assert.ok(listed.data.length >= 1, "expected at least one company with contacts");
+  assert.ok(
+    listed.data.some((c) => c.id === lateId && c.contact_count > 0),
+    "Banco 55 (past the first 50 A–Z) must appear when with_contacts is on",
+  );
+  assert.ok(listed.data.every((c) => c.contact_count > 0));
+  assert.ok(listed.data.length <= 50);
+});
+

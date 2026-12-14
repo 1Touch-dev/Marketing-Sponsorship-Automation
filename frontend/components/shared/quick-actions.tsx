@@ -4,7 +4,7 @@ import React, { useState, useEffect } from "react";
 import { useRouter, usePathname } from "next/navigation";
 import {
   Plus, Wand2, Sparkles, Building2, Package, Image,
-  X, Zap, FileText, Camera,
+  X, Zap, FileText,
 } from "lucide-react";
 
 type Action = {
@@ -21,7 +21,6 @@ const ACTIONS: Action[] = [
   { id: "new_company", label: "Add Company", icon: Building2, color: "bg-blue-600 hover:bg-blue-700", href: "/companies/new" },
   { id: "generate_campaign", label: "Generate Campaign", icon: Sparkles, color: "bg-amber-500 hover:bg-amber-600", href: "/campaigns" },
   { id: "new_image", label: "AI Image", icon: Image, color: "bg-green-600 hover:bg-green-700", href: "/media-generation" },
-  { id: "mockup", label: "Create Mockup", icon: Camera, color: "bg-rose-600 hover:bg-rose-700", href: "/mockup-editor" },
   { id: "inventory", label: "View Inventory", icon: Package, color: "bg-indigo-600 hover:bg-indigo-700", href: "/inventory" },
 ];
 

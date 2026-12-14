@@ -78,7 +78,7 @@ async function postHandler(req: Request) {
 
   const { senderName, senderTitle, memberId: signerId } = await resolveDefaultSender(sb, auth.tenantId);
   const companyName = String(company.company_name ?? "");
-  const contactName = parsed.data.contact_name?.trim() || "Prezado(a)";
+  const contactName = parsed.data.contact_name?.trim() || "";
   const proposalLink = proposal.share_token
     ? `${env.APP_URL ?? process.env.NEXT_PUBLIC_APP_URL ?? ""}/proposals/view/${proposal.share_token}`
     : `${env.APP_URL ?? ""}/proposals/${proposal.id}`;

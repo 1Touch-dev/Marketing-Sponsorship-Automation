@@ -54,3 +54,51 @@ export const SKIP_LABELS: Record<string, string> = {
   duplicate_email: "same email already in the list",
   standing: "blocked (suppressed / opted out / not checked)",
 };
+
+export type RankableCompany = { id: string; name: string; industry?: string | null };
+
+/**
+ * Rank/filter companies for the A/B audience picker.
+ * Empty q: with-contacts first (most → least), then A–Z zeros.
+ * Non-empty q: preserve input order (already name-filtered A–Z), attach counts.
+ */
+export function rankCompaniesForPicker(opts: {
+  companies: RankableCompany[];
+  counts: Record<string, number>;
+  q: string;
+  withContactsOnly: boolean;
+  limit: number;
+}): Array<{ id: string; name: string; industry: string | null; contact_count: number }> {
+  const { companies, counts, withContactsOnly, limit } = opts;
+  const q = opts.q.trim();
+  const withCount = companies.map((c) => ({
+    id: c.id,
+    name: c.name,
+    industry: c.industry ?? null,
+    contact_count: counts[c.id] ?? 0,
+  }));
+
+  let ranked: typeof withCount;
+  if (!q) {
+    ranked = withCount.slice().sort((a, b) => {
+      const aHas = a.contact_count > 0 ? 0 : 1;
+      const bHas = b.contact_count > 0 ? 0 : 1;
+      if (aHas !== bHas) return aHas - bHas;
+      if (b.contact_count !== a.contact_count) return b.contact_count - a.contact_count;
+      return a.name.localeCompare(b.name);
+    });
+  } else {
+    ranked = withCount;
+  }
+
+  if (withContactsOnly) ranked = ranked.filter((c) => c.contact_count > 0);
+  return ranked.slice(0, limit);
+}
+
+/** Parse with_contacts query: default on when omitted. */
+export function parseWithContactsParam(raw: string | null): boolean {
+  if (raw === null || raw === "") return true;
+  const v = raw.trim().toLowerCase();
+  if (v === "0" || v === "false" || v === "no" || v === "off") return false;
+  return true;
+}

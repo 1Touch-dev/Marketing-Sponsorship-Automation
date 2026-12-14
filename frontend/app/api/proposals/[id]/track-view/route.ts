@@ -10,6 +10,7 @@ import { recordAudit } from "@/lib/audit/log";
 import { logFingerprint } from "@/lib/identity/privacy";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 import { sharedProposalFor } from "@/lib/proposals/share-access";
+import { getCurrentPlatformUser } from "@/lib/auth/server-permission";
 
 /**
  * POST /api/proposals/[id]/track-view
@@ -55,6 +56,10 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
       .eq("proposal_id" as "id", params.id as unknown as string);
     return NextResponse.json({ ok: true });
   }
+
+  // Logged-in staff previewing a share link must not count as a sponsor view (no row, no CRM activity).
+  const staff = await getCurrentPlatformUser();
+  if (staff) return NextResponse.json({ ok: true, view_id: null });
 
   const { searchParams } = new URL(req.url);
   const token = searchParams.get("token") ?? "";

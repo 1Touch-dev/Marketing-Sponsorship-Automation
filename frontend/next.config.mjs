@@ -7,6 +7,9 @@ const skipDuplicateBuildChecks = process.env.NEXT_SKIP_BUILD_CHECKS === "true";
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
+  async redirects() {
+    return [{ source: "/mockup-editor", destination: "/media", permanent: true }];
+  },
   experimental: {
     serverActions: { allowedOrigins: ["localhost:3000"] },
     serverComponentsExternalPackages: ["sharp"],

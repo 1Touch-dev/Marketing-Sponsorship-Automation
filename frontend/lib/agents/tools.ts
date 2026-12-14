@@ -328,7 +328,7 @@ export async function toolGenerateOutreachEmail(input: {
 
     const templateVars: EmailTemplateVariables = {
       company_name: String(company.company_name ?? ""),
-      contact_name: input.recipient_name?.trim() || "Prezado(a)",
+      contact_name: input.recipient_name?.trim() || "",
       contact_title: input.recipient_title?.trim() || "",
       proposal_summary: summary,
       proposal_link: proposalLink,

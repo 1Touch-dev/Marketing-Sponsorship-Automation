@@ -127,7 +127,7 @@ test("an agent that wants to send an email makes a plan in front of a person, an
   assert.ok(v.ok);
   if (!v.ok) return;
   assert.deepEqual([v.value.effect, v.value.requested_by, v.value.on_behalf_of, v.value.target_id], ["send_email", "agent:outreach-agent@v1", "cid@club.com", EM1]);
-  assert.match(v.value.plan.expected_effects[0], /no email provider connected, so the recipient is not emailed/);
+  assert.match(v.value.plan.expected_effects[0], /sent through the platform mail path.*SES/);
   assert.equal(v.value.plan.inputs.recipient, "buyer@sponsor.com");
   assert.ok(v.value.plan.stop_conditions.length >= 3 && v.value.plan.cost_ceiling_usd <= 0.01);
   assert.deepEqual(v.value.events.map((e) => e.to), ["planned", "validated", "awaiting_approval"]);

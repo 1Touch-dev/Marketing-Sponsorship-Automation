@@ -61,6 +61,10 @@ export function replaceTemplateVariables(
     if (!varKey) return `[${key}]`;
     return vars[varKey] ?? `[${key}]`;
   });
+  // Empty contact_name leaves "Prezado(a) ," — fix only that greeting, not CSS/HTML elsewhere.
+  if (!vars.contact_name.trim()) {
+    result = result.replace(/Prezado\(a\)\s+,/gi, "Prezado(a),");
+  }
   return result;
 }
 
