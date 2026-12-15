@@ -15,8 +15,9 @@ type Rec = Record<string, unknown>;
  * page show only `UNFROZEN_SPONSOR_NOTICE`. They do not render the live offer. Staff freeze the current wording with
  * `POST /api/proposals/freeze-approved`.
  */
+/** Kept for portal/public consumers; same meaning as ProposalNotReady reason=not_frozen. */
 export const UNFROZEN_SPONSOR_NOTICE =
-  "The approved version has not been recorded, and the text on file is the current text.";
+  "The approved wording has not been frozen yet, so this landing page is not ready to share. No offer content is shown.";
 export interface FrozenRevision {
   id: string;
   proposal_id: string;

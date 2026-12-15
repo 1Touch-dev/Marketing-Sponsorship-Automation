@@ -34,6 +34,7 @@ import { ConvertToContractButton } from "@/components/proposals/convert-to-contr
 import { checkProposalDrift } from "@/lib/proposals/revision-store";
 import { APPROVAL_EXPIRED_REASON } from "@/lib/proposals/approval-guard";
 import { COMMERCIAL_CONTENT_KEYS } from "@/lib/proposals/revisions";
+import { sponsorMayRead } from "@/lib/portal/safe-view";
 import { loadProof } from "@/lib/contracts/evidence-store";
 import { ProposalPackages } from "@/components/proposals/proposal-packages";
 import { ABTestPanel } from "./ab-test-panel";
@@ -129,8 +130,12 @@ export default async function ProposalDetailPage({ params }: { params: { id: str
   const company = p.companies;
   const campaign = p.campaigns;
   const canSendOutreach = proposal.status === "approved";
-
   const approvedRevisionId = (proposal as { approved_revision_id?: string | null }).approved_revision_id ?? null;
+  const sponsorReady = sponsorMayRead({
+    status: proposal.status,
+    approved_revision_id: approvedRevisionId,
+  });
+
   let approvedRevision: { revision_number: number; title: string | null; content: Record<string, unknown> } | null = null;
   if (approvedRevisionId) {
     const { data: revisionRow } = await sb
@@ -185,7 +190,7 @@ export default async function ProposalDetailPage({ params }: { params: { id: str
                 📄 Ver Deck PDF
               </Link>
             </Button>
-            {p.share_token && (
+            {sponsorReady && p.share_token && (
               <a
                 href={`https://wa.me/?text=${encodeURIComponent(`Proposta de Patrocínio Coritiba FC — ${p.title}\n\n${resolveAppUrl()}/proposals/view/${p.share_token}`)}`}
                 target="_blank"
@@ -197,7 +202,7 @@ export default async function ProposalDetailPage({ params }: { params: { id: str
               </a>
             )}
             <EnhanceProposalButton proposalId={proposal.id} hasIntelligence={hasIntelligenceLayer} />
-            <ProposalShareButton proposalId={proposal.id} shareToken={p.share_token ?? null} />
+            <ProposalShareButton proposalId={proposal.id} shareToken={p.share_token ?? null} sponsorReady={sponsorReady} />
             <Button asChild variant="outline" size="sm">
               <a href={`/api/proposals/${proposal.id}/export-pdf`}>
                 📑 Export Branded PDF
@@ -230,6 +235,7 @@ export default async function ProposalDetailPage({ params }: { params: { id: str
           proposalId={proposal.id}
           proposalStatus={proposal.status}
           shareToken={p.share_token ?? null}
+          sponsorReady={sponsorReady}
           hasImages={hasImages}
           hasLogo={hasLogo}
         />

@@ -16,6 +16,8 @@ interface ApprovalFlowPanelProps {
   proposalId: string;
   proposalStatus: string;
   shareToken: string | null;
+  /** True when sponsors may read this proposal (sponsorMayRead). */
+  sponsorReady?: boolean;
   hasImages: boolean;
   hasLogo?: boolean;
 }
@@ -70,6 +72,7 @@ export function ApprovalFlowPanel({
   proposalId,
   proposalStatus,
   shareToken,
+  sponsorReady = false,
   hasImages,
   hasLogo = true,
 }: ApprovalFlowPanelProps) {
@@ -265,14 +268,33 @@ export function ApprovalFlowPanel({
           </div>
         )}
 
-        {/* SENT / share link live */}
-        {shareToken && !isContract && (
+        {/* Share link — live for sponsors only when sponsorReady */}
+        {shareToken && !isContract && sponsorReady && (
           <div className="space-y-2">
             <p className="text-xs text-slate-600 dark:text-slate-400">Landing page is live and shareable.</p>
             <div className="flex gap-2">
               <Button size="sm" variant="outline" className="gap-1 flex-1" asChild>
                 <Link href={`/proposals/${proposalId}/view`} target="_blank">
                   <ExternalLink className="h-3.5 w-3.5" />View Live
+                </Link>
+              </Button>
+              <Button size="sm" variant="outline" className="gap-1 flex-1" asChild>
+                <Link href={`/proposals/${proposalId}/edit`}>
+                  <Edit3 className="h-3.5 w-3.5" /> Edit
+                </Link>
+              </Button>
+            </div>
+          </div>
+        )}
+        {shareToken && !isContract && !sponsorReady && (
+          <div className="space-y-2">
+            <p className="text-xs text-amber-700 dark:text-amber-400">
+              Share link exists for staff preview — not ready for sponsors until approved.
+            </p>
+            <div className="flex gap-2">
+              <Button size="sm" variant="outline" className="gap-1 flex-1" asChild>
+                <Link href={`/proposals/${proposalId}/view`} target="_blank">
+                  <ExternalLink className="h-3.5 w-3.5" />Staff preview
                 </Link>
               </Button>
               <Button size="sm" variant="outline" className="gap-1 flex-1" asChild>

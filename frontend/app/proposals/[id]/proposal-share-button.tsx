@@ -8,9 +8,11 @@ import { Link2, Copy, ExternalLink, Link2Off, Check } from "lucide-react";
 interface ProposalShareButtonProps {
   proposalId: string;
   shareToken: string | null;
+  /** When false, link is for staff preview only (not sponsor-ready). */
+  sponsorReady?: boolean;
 }
 
-export function ProposalShareButton({ proposalId, shareToken }: ProposalShareButtonProps) {
+export function ProposalShareButton({ proposalId, shareToken, sponsorReady = false }: ProposalShareButtonProps) {
   const [token, setToken] = useState(shareToken);
   const [loading, setLoading] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -29,7 +31,12 @@ export function ProposalShareButton({ proposalId, shareToken }: ProposalShareBut
       const json = await res.json() as { share_token?: string; share_url?: string; error?: string };
       if (!res.ok) throw new Error(json.error ?? "Share failed");
       setToken(json.share_token ?? null);
-      toast({ title: "Share link created!", description: "Copy it below to send to sponsors." });
+      toast({
+        title: "Share link created!",
+        description: sponsorReady
+          ? "Copy it below to send to sponsors."
+          : "Staff preview link — not ready for sponsors until approved.",
+      });
     } catch (err) {
       toast({ title: "Error creating share link", description: err instanceof Error ? err.message : "Unknown error", variant: "destructive" });
     } finally {
@@ -42,7 +49,12 @@ export function ProposalShareButton({ proposalId, shareToken }: ProposalShareBut
     try {
       await navigator.clipboard.writeText(shareUrl);
       setCopied(true);
-      toast({ title: "Link copied!", description: "Share this link with sponsors." });
+      toast({
+        title: "Link copied!",
+        description: sponsorReady
+          ? "Share this link with sponsors."
+          : "Staff preview only — not ready for sponsors until approved.",
+      });
       setTimeout(() => setCopied(false), 2000);
     } catch {
       toast({ title: "Copy failed", description: shareUrl, variant: "destructive" });
@@ -67,8 +79,13 @@ export function ProposalShareButton({ proposalId, shareToken }: ProposalShareBut
   if (token && shareUrl) {
     return (
       <div className="flex flex-col gap-2">
+        {!sponsorReady && (
+          <p className="text-[11px] text-amber-700 dark:text-amber-400">
+            Staff preview link — not ready for sponsors until approved.
+          </p>
+        )}
         <div className="flex items-center gap-1.5 p-2 rounded-lg border bg-muted/40 text-xs text-muted-foreground">
-          <Link2 className="h-3.5 w-3.5 text-green-500 flex-shrink-0" />
+          <Link2 className={`h-3.5 w-3.5 flex-shrink-0 ${sponsorReady ? "text-green-500" : "text-amber-500"}`} />
           <span className="truncate flex-1 font-mono">{shareUrl}</span>
           <Button size="sm" variant="ghost" className="h-6 px-2 gap-1 flex-shrink-0" onClick={copyLink}>
             {copied ? <Check className="h-3 w-3 text-green-500" /> : <Copy className="h-3 w-3" />}
@@ -91,7 +108,7 @@ export function ProposalShareButton({ proposalId, shareToken }: ProposalShareBut
   return (
     <Button variant="outline" size="sm" onClick={handleShare} disabled={loading} className="gap-1.5">
       <Link2 className="h-4 w-4" />
-      {loading ? "Generating…" : "Create Share Link"}
+      {loading ? "Generating…" : sponsorReady ? "Create Share Link" : "Create Staff Preview Link"}
     </Button>
   );
 }
