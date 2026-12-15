@@ -5,6 +5,15 @@ set -euo pipefail
 ROOT="/home/ubuntu/Market_Sponsorship_Automation"
 cd "$ROOT/frontend"
 
+echo "==> Installing Playwright Chromium (PDF export + scrape)..."
+# Playwright 1.61 does not list ubuntu26; force a supported host map so install
+# (and --with-deps) can succeed. Override can be set in the environment.
+export PLAYWRIGHT_HOST_PLATFORM_OVERRIDE="${PLAYWRIGHT_HOST_PLATFORM_OVERRIDE:-ubuntu24.04-x64}"
+if ! npx playwright install --with-deps chromium; then
+  echo "==> --with-deps failed; installing Chromium browser only..."
+  npx playwright install chromium
+fi
+
 echo "==> Building production bundle..."
 npm run build
 

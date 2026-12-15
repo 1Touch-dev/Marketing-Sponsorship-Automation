@@ -177,9 +177,11 @@ export async function POST(req: Request) {
 // ── Playwright scraper ────────────────────────────────────────────────────────
 async function checkPlaywright(): Promise<boolean> {
   try {
-    // Dynamic import to avoid build-time errors if not installed
-    await import("playwright");
-    return true;
+    // Binary must exist — npm package alone is not enough for launch
+    const { chromium } = await import("playwright");
+    const { existsSync } = await import("fs");
+    const executablePath = chromium.executablePath();
+    return Boolean(executablePath && existsSync(executablePath));
   } catch {
     return false;
   }
