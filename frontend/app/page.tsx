@@ -113,7 +113,6 @@ async function loadDashboard() {
     pendingFollowups,
     recentAudit,
     approvedProposals,
-    sentEmails,
     contractProposals,
     proposalPackages,
   ] = await Promise.all([
@@ -156,8 +155,6 @@ async function loadDashboard() {
       .limit(30),
     // KPI: approved proposals (pipeline)
     sb.from("proposals").select("id", { count: "exact", head: true }).eq("tenant_id", tenantId).eq("status", "approved"),
-  // KPI: emails sent total
-    sb.from("emails").select("id", { count: "exact", head: true }).eq("tenant_id", tenantId).eq("status", "sent"),
     // KPI: active contracts
     sb.from("proposals").select("id", { count: "exact", head: true }).eq("tenant_id", tenantId).eq("status", "active_contract"),
     // KPI: pipeline value (sum of package prices for active proposals)
@@ -194,20 +191,6 @@ async function loadDashboard() {
   const totalRevenueBrl = (contractsData ?? []).reduce((sum, c) => sum + (Number(c.total_value_brl) || 0), 0);
   const signedContractCount = contractsData?.length ?? 0;
   const avgDealSizeBrl = signedContractCount > 0 ? Math.round(totalRevenueBrl / signedContractCount) : 0;
-
-  const { count: openedEmailsCount } = await sb
-    .from("emails")
-    .select("id", { count: "exact", head: true })
-    .eq("tenant_id", tenantId)
-    .not("opened_at", "is", null);
-  const sentEmailsCount = sentEmails.count ?? 0;
-  const openRate = sentEmailsCount > 0 ? Math.round(((openedEmailsCount ?? 0) / sentEmailsCount) * 100) : 0;
-
-  const { count: clickedEmails } = await sb
-    .from("emails")
-    .select("id", { count: "exact", head: true })
-    .eq("tenant_id", tenantId)
-    .not("clicked_at", "is", null);
 
   // Gmail OAuth status check
   const gmailStatus = await sb
@@ -289,6 +272,7 @@ async function loadDashboard() {
     // KPIs
     approvedProposalCount: m.proposals_approved.value ?? 0,
     sentEmailCount: m.emails_marked_sent.value ?? 0,
+    crmOnlyMarkedSentCount: m.emails_crm_only_marked_sent.value ?? 0,
     activeContractCount: m.contracts_active.value ?? 0,
     wonWithoutContractCount: m.proposals_won_without_contract.value ?? 0,
     pipelineValueBrl: m.pipeline_value_brl.value ?? 0,
@@ -670,7 +654,12 @@ export default async function DashboardPage() {
             <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Emails Sent</span>
           </div>
           <div className="text-xl font-bold text-sky-700">{d.sentEmailCount}</div>
-          <p className="text-[10px] text-muted-foreground mt-0.5">sent via SES</p>
+          <p className="text-[10px] text-muted-foreground mt-0.5">
+            sent via SES
+            {d.crmOnlyMarkedSentCount > 0
+              ? ` · ${d.crmOnlyMarkedSentCount} CRM-only, not emailed via SES`
+              : null}
+          </p>
         </Link>
 
         <div className="rounded-xl border bg-card p-4">

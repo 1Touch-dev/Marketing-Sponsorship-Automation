@@ -155,7 +155,7 @@ test("before the governance tables exist, an agent's send is not planned and the
 
 // ── approving and sending ───────────────────────────────────────────────────
 
-const sendOk = (n: { v: number }) => async () => { n.v++; return { success: true, data: { sent: true, pipedrive_activity_id: 4412 }, summary: "Email marked sent and logged in the CRM (Pipedrive activity #4412)." }; };
+const sendOk = (n: { v: number }) => async () => { n.v++; return { success: true, data: { sent: true, pipedrive_activity_id: 4412 }, summary: "Email sent through the platform mail path (SES) and logged in the CRM (Pipedrive activity #4412)." }; };
 
 test("a person with standing approves the plan and it runs once; approving again changes nothing", async () => {
   const { db, sb } = await world();
