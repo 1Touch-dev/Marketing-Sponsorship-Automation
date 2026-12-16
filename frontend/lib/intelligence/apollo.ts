@@ -150,7 +150,7 @@ export async function searchDecisionMakers(
       return {
         people: [],
         available: false,
-        note: "People search requires Apollo Basic plan or higher. Organization enrichment is still active.",
+        note: "Apollo people search needs Basic+ on this key. Contact emails still come from Hunter.io; Apollo org enrichment may still fill.",
       };
     }
     throw err;
@@ -243,7 +243,8 @@ export async function checkApolloHealth(): Promise<ApolloHealthStatus> {
       });
     } catch (err) {
       if (err instanceof ApolloPlanError) {
-        planLimitation = "Free plan: org enrich active; people search needs upgrade";
+        planLimitation =
+          "Apollo people search needs Basic+ (not on this key). Enrich still uses Hunter.io for contact emails; Apollo org data may still fill.";
       }
     }
 

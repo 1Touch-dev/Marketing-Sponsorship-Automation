@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useCallback } from "react";
+import { useState, useCallback, useEffect } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -13,6 +13,18 @@ import {
 } from "lucide-react";
 import { ApifyDiscoveryPanel } from "@/components/intelligence/apify-discovery-panel";
 import { useToast } from "@/components/ui/toaster";
+
+type EnrichProviderHealth = {
+  configured?: boolean;
+  healthy?: boolean;
+  plan_limitation?: string;
+  error?: string;
+};
+
+const APOLLO_PEOPLE_GATE_COPY =
+  "Apollo people search needs Basic+ (not on this key). Enrich still uses Hunter.io for contact emails; Apollo org data may still fill.";
+const HUNTER_MISSING_COPY =
+  "Hunter.io is not configured (HUNTER_API_KEY). Contact emails will be empty until it is set; Enrich may still fill Apollo org data.";
 
 interface Props {
   companyId: string;
@@ -61,6 +73,34 @@ export function CompanyAIAnalysis({
   const [needsManualDomain, setNeedsManualDomain] = useState(false);
   const [manualDomain, setManualDomain] = useState("");
   const [manualDomainLoading, setManualDomainLoading] = useState(false);
+  const [enrichHealth, setEnrichHealth] = useState<{
+    hunter: EnrichProviderHealth | null;
+    apollo: EnrichProviderHealth | null;
+  } | null>(null);
+
+  // Prefetch provider limits before Enrich click (GET /api/intelligence/enrich).
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch("/api/intelligence/enrich");
+        if (!res.ok) return;
+        const j = await res.json() as {
+          hunter?: EnrichProviderHealth;
+          apollo?: EnrichProviderHealth;
+        };
+        if (!cancelled) {
+          setEnrichHealth({
+            hunter: j.hunter ?? null,
+            apollo: j.apollo ?? null,
+          });
+        }
+      } catch {
+        /* health is best-effort; Enrich still works */
+      }
+    })();
+    return () => { cancelled = true; };
+  }, []);
 
   const saveContacts = useCallback(async (contacts: Array<{ email: string; full_name?: string; title?: string; department?: string; seniority?: string; confidence?: number; source: string }>) => {
     setSavingContacts(true);
@@ -249,6 +289,23 @@ export function CompanyAIAnalysis({
 
   const fitScore = data?.coritiba_fit_score ?? data?.sponsorship_fit_score;
 
+  const cachedApollo = enrichData?.apollo as {
+    people_search_note?: string | null;
+    people_search_available?: boolean;
+  } | null | undefined;
+  const showApolloPeopleGate =
+    Boolean(enrichHealth?.apollo?.plan_limitation) ||
+    Boolean(cachedApollo?.people_search_note && cachedApollo.people_search_available === false);
+  const showHunterMissing = enrichHealth?.hunter?.configured === false;
+  const enrichGateBanner = showHunterMissing || showApolloPeopleGate ? (
+    <div className="rounded-md border border-amber-300 bg-amber-50 dark:bg-amber-950/20 px-3 py-2 text-xs text-amber-900 dark:text-amber-200 space-y-1">
+      {showHunterMissing && <p>{HUNTER_MISSING_COPY}</p>}
+      {showApolloPeopleGate && (
+        <p>{enrichHealth?.apollo?.plan_limitation ?? cachedApollo?.people_search_note ?? APOLLO_PEOPLE_GATE_COPY}</p>
+      )}
+    </div>
+  ) : null;
+
   return (
     <Card>
       <CardHeader className="pb-3">
@@ -278,6 +335,7 @@ export function CompanyAIAnalysis({
             </Button>
           </div>
         </div>
+        {enrichGateBanner ? <div className="mt-2">{enrichGateBanner}</div> : null}
         {!data && !loading && (
           <p className="text-xs text-muted-foreground mt-1">
             AI will analyze {companyName}&apos;s sponsorship fit, marketing goals, and recommended Coritiba FC strategy.
@@ -588,14 +646,15 @@ export function CompanyAIAnalysis({
                 </div>
               )}
               {!enrichData ? (
-                <div className="text-center py-8 text-muted-foreground text-sm">
+                <div className="text-center py-8 text-muted-foreground text-sm space-y-2">
                   <UserCheck className="h-8 w-8 mx-auto mb-2 opacity-20" />
                   <p>No contact data yet.</p>
                   <p className="text-xs mt-1 opacity-70">
                     {website
-                      ? `Will search using domain: ${website}`
-                      : "No website set — will try to discover domain automatically via Apollo, CRM contacts, and Hunter."}
+                      ? `Hunter.io will search emails for domain: ${website}. Apollo may add company org data.`
+                      : "No website set — will try to discover domain (website, CRM, Hunter), then Hunter for emails."}
                   </p>
+                  {enrichGateBanner}
                   <Button size="sm" variant="outline" onClick={runEnrich} disabled={enrichLoading} className="mt-3 gap-1.5 text-blue-600 border-blue-200">
                     {enrichLoading ? <><Loader2 className="h-3 w-3 animate-spin" /> Enriching…</> : <><UserCheck className="h-3 w-3" /> Enrich Contacts</>}
                   </Button>
@@ -730,6 +789,18 @@ export function CompanyAIAnalysis({
                           {savingContacts ? <Loader2 className="h-3 w-3 animate-spin" /> : <UserPlus className="h-3 w-3" />}
                           {[...decisionMakers, ...otherContacts].every(c => savedContactEmails.has(c.email)) ? "All Saved ✓" : "Save All Found Contacts"}
                         </Button>
+                      </div>
+                    )}
+
+                    {/* Empty Hunter contacts — point at domain / Hunter, not Apollo upgrade */}
+                    {allContacts.length === 0 && (
+                      <div className="rounded-lg border border-dashed border-slate-200 bg-muted/30 px-4 py-3 text-sm text-muted-foreground space-y-1">
+                        <p className="font-medium text-foreground">No Hunter contact emails found.</p>
+                        <p className="text-xs">
+                          Contact emails come from Hunter.io for this company&apos;s domain
+                          {domainUsed ? ` (${domainUsed})` : ""}. Set or fix the website/domain and re-enrich, or add contacts manually.
+                          Apollo people search is separate and may be unavailable on Free — that does not block Hunter.
+                        </p>
                       </div>
                     )}
 
