@@ -32,6 +32,7 @@ import {
   MailOpen,
   MousePointerClick,
 } from "lucide-react";
+import { RoleGate } from "@/components/auth/role-gate";
 
 export const dynamic = "force-dynamic";
 
@@ -451,18 +452,22 @@ export default async function DashboardPage() {
               All systems healthy
             </Badge>
           )}
-          <Button asChild variant="outline" size="sm">
-            <Link href="/campaigns">
-              <Plus className="h-4 w-4 mr-1" />
-              New Campaign
-            </Link>
-          </Button>
-          <Button asChild size="sm">
-            <Link href="/proposals/new">
-              <Zap className="h-4 w-4 mr-1" />
-              Create Proposal
-            </Link>
-          </Button>
+          <RoleGate permission="create_campaign">
+            <Button asChild variant="outline" size="sm">
+              <Link href="/campaigns">
+                <Plus className="h-4 w-4 mr-1" />
+                New Campaign
+              </Link>
+            </Button>
+          </RoleGate>
+          <RoleGate permission="create_proposal">
+            <Button asChild size="sm">
+              <Link href="/proposals/new">
+                <Zap className="h-4 w-4 mr-1" />
+                Create Proposal
+              </Link>
+            </Button>
+          </RoleGate>
         </div>
       </div>
 
@@ -600,18 +605,22 @@ export default async function DashboardPage() {
           kept the two with no header-button equivalent, plus the FAB for
           cross-page quick-add. */}
       <div className="grid grid-cols-2 gap-3 max-w-xl">
-        <Link href="/companies/new" className="flex items-center gap-3 rounded-xl border bg-white hover:border-blue-400 hover:shadow-sm transition-all p-4 group">
-          <div className="h-9 w-9 rounded-lg bg-blue-100 flex items-center justify-center group-hover:bg-blue-200 transition-colors">
-            <Building2 className="h-4.5 w-4.5 text-blue-600" />
-          </div>
-          <div><div className="text-sm font-semibold">Add Company</div><div className="text-xs text-slate-500">+ auto-discover</div></div>
-        </Link>
-        <Link href="/media-generation" className="flex items-center gap-3 rounded-xl border bg-white hover:border-violet-400 hover:shadow-sm transition-all p-4 group">
-          <div className="h-9 w-9 rounded-lg bg-violet-100 flex items-center justify-center group-hover:bg-violet-200 transition-colors">
-            <TrendingUp className="h-4.5 w-4.5 text-violet-600" />
-          </div>
-          <div><div className="text-sm font-semibold">Generate Images</div><div className="text-xs text-slate-500">AI visuals</div></div>
-        </Link>
+        <RoleGate permission="create_company">
+          <Link href="/companies/new" className="flex items-center gap-3 rounded-xl border bg-white hover:border-blue-400 hover:shadow-sm transition-all p-4 group">
+            <div className="h-9 w-9 rounded-lg bg-blue-100 flex items-center justify-center group-hover:bg-blue-200 transition-colors">
+              <Building2 className="h-4.5 w-4.5 text-blue-600" />
+            </div>
+            <div><div className="text-sm font-semibold">Add Company</div><div className="text-xs text-slate-500">+ auto-discover</div></div>
+          </Link>
+        </RoleGate>
+        <RoleGate permission="generate_images">
+          <Link href="/media-generation" className="flex items-center gap-3 rounded-xl border bg-white hover:border-violet-400 hover:shadow-sm transition-all p-4 group">
+            <div className="h-9 w-9 rounded-lg bg-violet-100 flex items-center justify-center group-hover:bg-violet-200 transition-colors">
+              <TrendingUp className="h-4.5 w-4.5 text-violet-600" />
+            </div>
+            <div><div className="text-sm font-semibold">Generate Images</div><div className="text-xs text-slate-500">AI visuals</div></div>
+          </Link>
+        </RoleGate>
       </div>
 
       {/* Stat cards */}

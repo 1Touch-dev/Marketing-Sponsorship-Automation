@@ -45,8 +45,32 @@ export interface BriefRow extends BriefInput {
 /** A brief older than this no longer counts: the objective and next action go stale. */
 export const BRIEF_MAX_AGE_DAYS = 90;
 
+/** Soft UI warning when period dates are already in the past (GC-12). Does not block save. */
+export const BRIEF_PAST_PERIOD_WARNING =
+  "Period ends in the past — AI may say the sponsorship window has elapsed.";
+
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const blank = (s: unknown) => typeof s !== "string" || s.trim() === "";
+
+/** True when period_end is a valid date strictly before today's UTC calendar date. */
+export function briefPeriodIsPast(
+  b: Pick<BriefInput, "period_start" | "period_end">,
+  now: Date = new Date(),
+): boolean {
+  if (blank(b.period_end) || !DATE_RE.test(b.period_end)) return false;
+  const today = now.toISOString().slice(0, 10);
+  return b.period_end < today;
+}
+
+/** True when start or end is before today (warn even if end is still open). */
+export function briefPeriodTouchesPast(
+  b: Pick<BriefInput, "period_start" | "period_end">,
+  now: Date = new Date(),
+): boolean {
+  const today = now.toISOString().slice(0, 10);
+  const startPast = !blank(b.period_start) && DATE_RE.test(b.period_start) && b.period_start < today;
+  return startPast || briefPeriodIsPast(b, now);
+}
 
 /** Returns an error message, or null when the brief is acceptable. */
 export function validateBrief(b: BriefInput): string | null {

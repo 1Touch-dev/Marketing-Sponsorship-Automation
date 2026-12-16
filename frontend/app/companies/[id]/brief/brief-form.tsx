@@ -4,12 +4,15 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { BRIEF_PAST_PERIOD_WARNING, briefPeriodTouchesPast } from "@/lib/briefs/model";
 
 export function BriefForm({ companyId }: { companyId: string }) {
   const router = useRouter();
   const [full, setFull] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [periodStart, setPeriodStart] = useState("");
+  const [periodEnd, setPeriodEnd] = useState("");
 
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -45,6 +48,7 @@ export function BriefForm({ companyId }: { companyId: string }) {
     setError(j.error ?? `Could not save (${res.status})`);
   }
 
+  const pastPeriod = briefPeriodTouchesPast({ period_start: periodStart, period_end: periodEnd });
   const label = "text-xs space-y-1 block";
   return (
     <form onSubmit={submit} className="rounded-lg border bg-card p-4 space-y-3" data-testid="brief-form">
@@ -53,8 +57,29 @@ export function BriefForm({ companyId }: { companyId: string }) {
         <label className={`${label} sm:col-span-2`}>What does the buyer want?
           <Input name="objective" required />
         </label>
-        <label className={label}>Period starts<Input name="period_start" type="date" required /></label>
-        <label className={label}>Period ends<Input name="period_end" type="date" required /></label>
+        <label className={label}>Period starts
+          <Input
+            name="period_start"
+            type="date"
+            required
+            value={periodStart}
+            onChange={(e) => setPeriodStart(e.target.value)}
+          />
+        </label>
+        <label className={label}>Period ends
+          <Input
+            name="period_end"
+            type="date"
+            required
+            value={periodEnd}
+            onChange={(e) => setPeriodEnd(e.target.value)}
+          />
+        </label>
+        {pastPeriod && (
+          <p className="sm:col-span-2 text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-md px-3 py-2">
+            {BRIEF_PAST_PERIOD_WARNING}
+          </p>
+        )}
         <label className={label}>Point of contact<Input name="contact_name" required /></label>
         <label className={label}>Contact email (optional)<Input name="contact_email" type="email" /></label>
         <label className={label}>Next action<Input name="next_action" required /></label>
