@@ -8,6 +8,8 @@ import { Badge } from "@/components/ui/badge";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { formatDate, truncate, cn } from "@/lib/utils";
 import { loadMetrics } from "@/lib/metrics/load";
+import { hojeFailedWorkflowsSince } from "@/lib/workflow-events";
+import { HojeDismissWorkflow } from "./hoje-dismiss-workflow";
 import {
   Building2,
   FileText,
@@ -161,11 +163,13 @@ async function loadDashboard() {
     sb.from("proposal_packages").select("price_brl, proposal_id").eq("tenant_id", tenantId),
   ]);
 
+  const failedSince = hojeFailedWorkflowsSince();
   const failedWorkflows = await sb
     .from("workflow_events")
     .select("id, workflow_name, error_message", { count: "exact" })
     .eq("tenant_id", tenantId)
     .eq("status", "failed")
+    .gte("created_at", failedSince)
     .order("created_at", { ascending: false })
     .limit(8)
     .then((r) => ({
@@ -394,7 +398,14 @@ export default async function DashboardPage() {
     return (companies as { company_name?: string }).company_name ?? null;
   };
 
-  const workItems: { key: string; href: string; kind: string; title: string; detail: string }[] = [
+  const workItems: {
+    key: string;
+    href: string;
+    kind: string;
+    title: string;
+    detail: string;
+    dismissEventId?: string;
+  }[] = [
     ...(d.waitingProposals as { id: string; title: string | null; status: string | null; companies: unknown }[]).map((p) => ({
       key: `proposal-${p.id}`,
       href: `/proposals/${p.id}`,
@@ -415,6 +426,7 @@ export default async function DashboardPage() {
       kind: "Failed workflow",
       title: event.workflow_name || "Workflow",
       detail: event.error_message ? truncate(event.error_message, 80) : "",
+      dismissEventId: event.id,
     })),
     ...d.contractRows.slice(0, 8).map((contract) => ({
       key: `contract-${contract.id}`,
@@ -463,18 +475,23 @@ export default async function DashboardPage() {
           <ul>
             {workItems.map((item) => (
               <li key={item.key} className="border-b last:border-b-0">
-                <Link
-                  href={item.href}
-                  className="flex items-center justify-between gap-3 px-4 py-2.5 hover:bg-accent transition-colors"
-                >
-                  <div className="min-w-0">
-                    <div className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">{item.kind}</div>
-                    <div className="text-sm font-medium truncate">{item.title}</div>
-                  </div>
-                  {item.detail ? (
-                    <span className="shrink-0 text-xs text-muted-foreground">{item.detail}</span>
+                <div className="flex items-center gap-2 px-4 py-2.5 hover:bg-accent transition-colors">
+                  <Link
+                    href={item.href}
+                    className="flex min-w-0 flex-1 items-center justify-between gap-3"
+                  >
+                    <div className="min-w-0">
+                      <div className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">{item.kind}</div>
+                      <div className="text-sm font-medium truncate">{item.title}</div>
+                    </div>
+                    {item.detail ? (
+                      <span className="shrink-0 text-xs text-muted-foreground max-w-[40%] truncate">{item.detail}</span>
+                    ) : null}
+                  </Link>
+                  {item.dismissEventId ? (
+                    <HojeDismissWorkflow eventId={item.dismissEventId} />
                   ) : null}
-                </Link>
+                </div>
               </li>
             ))}
           </ul>

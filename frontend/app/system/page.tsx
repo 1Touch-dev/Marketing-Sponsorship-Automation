@@ -15,6 +15,7 @@ import { pipedriveConnection } from "@/lib/pipedrive/status";
 import { ConnectionSentence } from "@/components/integrations/connection-banner";
 import { getEnvSummary } from "@/lib/env-validation";
 import { resolveAppUrl } from "@/lib/url";
+import { hojeFailedWorkflowsSince } from "@/lib/workflow-events";
 
 export const dynamic = "force-dynamic";
 
@@ -32,8 +33,9 @@ export default async function SystemMaintenancePage() {
   const startOfDayUtc = new Date();
   startOfDayUtc.setUTCHours(0, 0, 0, 0);
 
+  const failedSince = hojeFailedWorkflowsSince();
   const [failedWorkflows, stuckWorkflows, allProposals, allCompanies, validationFailures, auditLogs, todaySpend] = await Promise.all([
-    sb.from("workflow_events").select("id, workflow_name, error_message, created_at").eq("tenant_id", tenantId).eq("status", "failed").order("created_at", { ascending: false }).limit(20),
+    sb.from("workflow_events").select("id, workflow_name, error_message, created_at").eq("tenant_id", tenantId).eq("status", "failed").gte("created_at", failedSince).order("created_at", { ascending: false }).limit(20),
     sb.from("workflow_events").select("id", { count: "exact", head: true }).eq("tenant_id", tenantId).in("status", ["started", "processing"]).lt("created_at", new Date(Date.now() - 30 * 60 * 1000).toISOString()),
     sb.from("proposals").select("id, title, status, status_reason").eq("tenant_id", tenantId).order("created_at", { ascending: false }).limit(100),
     sb.from("companies").select("id, company_name, status").eq("tenant_id", tenantId).order("created_at", { ascending: false }).limit(200),
