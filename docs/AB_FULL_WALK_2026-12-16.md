@@ -1,84 +1,98 @@
-# Full A/B walk report — 16 Dec 2026
+# Full A/B walk report — 16 Dec 2026 (+ 17 Dec re-run)
 
 **Environment:** Live `https://sponsorship.coritiba.com.br`  
-**Operator:** Yash (Email create Part 1) + Agent (computer-use) for verify / Campaign wave / remainder  
-**Rules:** Simulator addresses only; throwaway QA naming  
-**Abhishek ask (#12):** One full **Email A/B** wave + one full **Campaign A/B** wave (not smoke)
+**Rules:** SES simulator addresses only; throwaway QA naming  
+**Abhishek ask (#12):** One full **Email A/B** wave + one full **Campaign A/B** wave (not smoke), with holdout exercised
+
+**Pass bar (Abhishek):** 4 recipients (`success+a1`…`a4@simulator.amazonses.com`), holdout **50%** → test 2 / holdout 2 with **A:1 · B:1** on the test wave; full path approve test → send → pick winner → approve winner → send holdout; final status **`completed`**.
 
 ---
 
-## Summary table
+## Summary table (17 Dec re-run — authoritative)
 
 | ID | Status | How verified |
 |----|--------|--------------|
-| Email A/B — full wave | **Pass (caveats)** | Create → approve → send → pick winner → approve winner. Holdout N/A (0). |
-| Campaign A/B — full wave | **Pass (caveats)** | Create → approve → send → pick winner → approve winner. Holdout N/A (0). |
-| Overall #12 | **Pass with caveats** | Both waves reached `winner_approved` with ≥1 SES simulator send each |
+| Email A/B — full wave | **Pass** | Create → approve test → send test → pick winner → approve winner → send holdout → `completed`. Sent 4. |
+| Campaign A/B — full wave | **Pass** | Same dual-approval path → `completed`. Sent 4. |
+| Overall #12 | **Pass** | Both waves: n=4, holdout 50%, A and B test arms sent, holdout wave sent |
+
+**Operator (17 Dec):** Agent set up Email create/counts; Yash drove Email send→completed and full Campaign create→completed in UI.
 
 ---
 
-## Email A/B
+## Email A/B (17 Dec)
 
-**URL:** https://sponsorship.coritiba.com.br/emails/ab/c430ade6-862d-417f-bc9a-220f1b10964c  
-**Name:** QA AB Walk Dec16 Email (user Part 1 create)  
-**Final status:** `winner_approved`  
-**Audience:** SES simulator paste (effective **1** recipient after suppressions)  
-**Outcome:**
+**URL:** https://sponsorship.coritiba.com.br/emails/ab/09ca4db1-36b8-4008-a089-1d479bd12bbd  
+**Name:** QA AB Walk Dec17 Email  
+**holdout_pct:** 50 · **percent_a:** 50  
+**Audience:** four SES simulators (`success+a1`…`a4@simulator.amazonses.com`)  
+**Final status:** `completed`  
+**Winner:** A  
 
 | Metric | Value |
 |--------|-------|
-| Recipients | 1 |
-| Test / Holdout | 1 / 0 |
-| A / B assign | 1 / 0 |
-| Sent | 1 (Variant A) |
-| Winner | A |
-| Holdout send | Skipped — holdout count 0 |
+| Recipients | 4 |
+| Test / Holdout | 2 / 2 |
+| A / B (create assign) | 1 / 1 |
+| Sent (final) | 4 |
+| Variant cards (final) | A sent 3 · B sent 1 (holdout stamped to winner A) |
+| Holdout send | Yes — progress `attempted:2, sent:2, remaining_queued:0` |
 
-**Flow exercised:** Approve test → Send (test) → Pick winner A → Approve winner.  
-**Caveats:** Variant B never received a send (n=1 assigned to A). Holdout math `floor(1 * 50/100) = 0`, so winner/holdout send path could not be exercised.
+**Flow exercised:** Approve test → Send test batch → Pick winner A → Approve winner → Send holdout batch → `completed`.
 
 ---
 
-## Campaign A/B
+## Campaign A/B (17 Dec)
 
-**URL:** https://sponsorship.coritiba.com.br/campaigns/ab/297276d5-89d6-4579-8a50-f86cb4e740d9  
-**Name:** QA AB Walk Dec16 Campaign  
-**Concepts:** A = Couto Pereira Tech Zone: A Arena do Futuro (copy) · B = Coxa Digital: Tecnologia que Veste Verde  
+**URL:** https://sponsorship.coritiba.com.br/campaigns/ab/facb7c3b-bfed-43fc-accd-7bc20ea3224b  
+**Name:** QA AB Walk Dec17 Campaign.  
+**Concepts:** A/B = Test Company Twenty × Coritiba FC — sponsorship (same concept pair)  
 **holdout_pct:** 50  
-**Final status:** `winner_approved` (confirmed in UI Status header + action msg JSON)  
-**Outcome (post-send):**
+**Audience:** same four SES simulators  
+**Final status:** `completed`  
+**Winner:** A  
 
 | Metric | Value |
 |--------|-------|
-| Recipients | 1 |
-| Test / Holdout | 1 / 0 |
-| A / B assign | 1 / 0 |
-| Sent | 1 (Variant A) |
-| Winner | A |
-| Holdout send | Skipped — holdout count 0 |
+| Recipients | 4 |
+| Test / Holdout | 2 / 2 |
+| A / B (create assign) | 1 / 1 |
+| Sent (final) | 4 |
+| Variant cards (final) | A sent 3 · B sent 1 (holdout stamped to winner A) |
+| Holdout send | Yes — progress `attempted:2, sent:2, remaining_queued:0, cap:2` |
 
-**Flow exercised:** Create → Approve test wave → Send all remaining (test) → Pick winner A → Approve winner wave.  
-**Send result JSON:** `attempted:1, sent:1, skipped:0, failed:0, remaining_queued:0`  
-**Caveats:** Same as Email — `bounce@simulator…` suppressed on create left a single `success@` recipient → B unsent, holdout 0. After Approve, Send buttons looked muted until client refresh; Send still worked once status was `test_approved` with test queued &gt; 0.
+**Flow exercised:** Create → Approve test → Send test → Pick winner A → Approve winner → Send holdout → `completed`.
 
 ---
 
 ## Findings (for Abhishek)
 
-1. **Full wave path works** end-to-end on live for both Email and Campaign A/B (approve → send → winner → approve winner).
-2. **Holdout send not proven this run** — need ≥2 non-suppressed simulator recipients so `floor(n * holdout_pct/100) ≥ 1` (e.g. two unique `success@`/`complaint@`-style simulators that are not blocked, or more paste lines that survive suppress).
-3. **Variant B send not proven** with n=1 (assignment went entirely to A). Larger test wave (≥2 test recipients) needed to exercise both arms.
-4. **Create UX:** Prefer plain bodies (or only `{{nome}}` / `[Nome]`); `{{first_name}}` is rejected. Campaign create auto-fills pitch HTML — paste audience must be real typed lines (placeholder-looking text yields 0 recipients).
-5. **UI friction:** Approve uses `window.confirm`. After approve, action strip can look stale until refresh; secondary Send buttons look muted even when enabled.
-6. Automation: Cursor IDE browser MCP was unreliable; walk used Windows computer-use against the embedded browser.
+1. **Full wave path works** end-to-end on live for Email and Campaign A/B, including **holdout send** and **both test arms** (A and B each sent once in the test wave).
+2. **17 Dec clears the Dec16 caveats** — with n=4 and holdout 50%, `floor(4*50/100)=2` holdout and exact A/B counts leave both arms ≥1 on the test wave.
+3. After winner A, header/cards show **A 3 · B 1** because holdout rows are stamped to the winner; that does not undo the create-time **A:1 · B:1 · holdout:2** bar.
+4. **Create UX:** Prefer plain bodies (or only `{{nome}}` / `[Nome]`); `{{first_name}}` is rejected. Paste audience must be real typed lines.
+5. **UI:** Approve uses `window.confirm`. Secondary Send buttons can look muted when enabled.
+
+---
+
+## Prior run (16 Dec) — Pass with caveats (superseded)
+
+Kept for history only. Both waves reached `winner_approved` but with **n=1** after suppressions → B unsent, holdout 0.
+
+| Wave | ID | Final |
+|------|-----|--------|
+| Email | `c430ade6-862d-417f-bc9a-220f1b10964c` | `winner_approved`, sent 1, holdout N/A |
+| Campaign | `297276d5-89d6-4579-8a50-f86cb4e740d9` | `winner_approved`, sent 1, holdout N/A |
 
 ---
 
 ## Cleanup (optional)
 
 - Delete throwaway tests:
-  - Email: `c430ade6-862d-417f-bc9a-220f1b10964c`
-  - Campaign: `297276d5-89d6-4579-8a50-f86cb4e740d9`
+  - Email Dec17: `09ca4db1-36b8-4008-a089-1d479bd12bbd`
+  - Campaign Dec17: `facb7c3b-bfed-43fc-accd-7bc20ea3224b`
+  - Email Dec16: `c430ade6-862d-417f-bc9a-220f1b10964c`
+  - Campaign Dec16: `297276d5-89d6-4579-8a50-f86cb4e740d9`
 - Any CRM / audience leftovers from QA paste.
 
 ---
@@ -87,4 +101,4 @@
 
 | ID | status | PR | how verified |
 |----|--------|-----|--------------|
-| #12 Full A/B walk | Pass (caveats) | — | Email `c430ade6…` + Campaign `297276d5…` both `winner_approved`, 1 SES sim send each; holdout/B arms not exercised (n=1) |
+| #12 Full A/B walk | **Pass** | — | Email `09ca4db1…` + Campaign `facb7c3b…` both `completed`, sent 4 each; holdout 50%, A:1 B:1 on test wave, holdout send exercised (17 Dec re-run) |

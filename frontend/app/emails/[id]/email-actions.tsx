@@ -122,13 +122,13 @@ export function EmailActions({ email }: { email: EmailRow }) {
       if (j.pipedrive_warning) {
         toast({
           variant: mode === "send" ? "success" : "destructive",
-          title: mode === "send" ? "Email sent via Amazon SES" : "Pipedrive warning",
+          title: mode === "send" ? "Email sent" : "Pipedrive warning",
           description: j.pipedrive_warning,
         });
       } else {
         toast({
           variant: "success",
-          title: mode === "send" ? "Email sent via Amazon SES" : "Email approved & logged to Pipedrive",
+          title: mode === "send" ? "Email sent" : "Email approved & logged to Pipedrive",
         });
       }
       router.refresh();
