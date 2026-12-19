@@ -9,6 +9,7 @@ import { ShareLinkDisplay } from "./share-link-display";
 import type { ProposalContent } from "@/types/database";
 import type { StrategyVariant, PricingTier, CompanyIntelligence } from "@/lib/ai/schemas";
 import { fetchProposalImagesForLanding } from "@/lib/proposals/fetch-proposal-images";
+import { isPublicShareReady, loadFrozenRevisions, needsBaselineFreeze } from "@/lib/proposals/frozen";
 import Link from "next/link";
 import { ArrowLeft, PhoneCall, Calendar, ThumbsUp, Shield } from "lucide-react";
 
@@ -63,6 +64,19 @@ export default async function ProposalViewPage({ params }: { params: { id: strin
 
   const p = proposal as EnrichedProposal;
   const company = p.companies;
+  const approvedRevisionId = (proposal as { approved_revision_id?: string | null }).approved_revision_id ?? null;
+  const frozenRevisions = await loadFrozenRevisions(sb, tenantId, [
+    { id: proposal.id, approved_revision_id: approvedRevisionId },
+  ]);
+  const frozenRevision = frozenRevisions.get(proposal.id);
+  const sponsorReady = isPublicShareReady(
+    { status: proposal.status, approved_revision_id: approvedRevisionId },
+    frozenRevision,
+  );
+  const needsFreeze = needsBaselineFreeze(
+    { status: proposal.status, approved_revision_id: approvedRevisionId },
+    frozenRevision,
+  );
 
   return (
     <div className="min-h-screen bg-white pb-24">
@@ -84,7 +98,12 @@ export default async function ProposalViewPage({ params }: { params: { id: strin
             </div>
           </div>
           <div className="flex items-center gap-2">
-            <ShareLinkDisplay proposalId={proposal.id} shareToken={p.share_token ?? null} />
+            <ShareLinkDisplay
+              proposalId={proposal.id}
+              shareToken={p.share_token ?? null}
+              sponsorReady={sponsorReady}
+              needsFreeze={needsFreeze}
+            />
             <PrintButton proposalId={proposal.id} exportType="pdf_print" />
           </div>
         </div>

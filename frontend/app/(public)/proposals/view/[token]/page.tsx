@@ -68,17 +68,23 @@ export default async function PublicProposalViewPage({
   // no such file); other tenants use whatever they've actually configured.
   const crestUrl = isCoritiba ? "/brand/coritiba_logo.png" : (tenant?.branding.crest_url ?? null);
 
-  // Only a proposal the club has approved is the sponsor's to read. A draft or one still in review can be previewed by a
-  // signed-in member of this club; anonymous visitors get a clear not-ready page (not a blank 404).
+  const isClubStaff = Boolean(staff && staff.tenant_id === tenantId);
+  const internalViewHref = isClubStaff ? `/proposals/${proposal.id}/view` : null;
+
+  // Only a proposal the club has approved (with frozen wording) is the sponsor's to read. Staff preview lives on the
+  // internal view (/proposals/[id]/view); anyone opening a non-ready public link gets a clear not-ready page.
   if (!sponsorMayRead(proposal as { status: string; approved_revision_id?: string | null })) {
-    if (!staff || staff.tenant_id !== tenantId) {
-      return (
-        <>
-          <title>Proposta ainda não disponível</title>
-          <ProposalNotReady reason="not_approved" clubName={clubName} crestUrl={crestUrl} />
-        </>
-      );
-    }
+    return (
+      <>
+        <title>Proposta ainda não disponível</title>
+        <ProposalNotReady
+          reason="not_approved"
+          clubName={clubName}
+          crestUrl={crestUrl}
+          internalHref={internalViewHref}
+        />
+      </>
+    );
   }
   // What the sponsor reads is the frozen revision that was approved, not text edited since (lib/proposals/frozen.ts).
   const frozenRevisions = await loadFrozenRevisions(sb, tenantId, [proposal as { id: string; approved_revision_id?: string | null }]);
@@ -177,7 +183,12 @@ export default async function PublicProposalViewPage({
     return (
       <>
         <title>Proposta ainda não disponível</title>
-        <ProposalNotReady reason="not_frozen" clubName={clubName} crestUrl={crestUrl} />
+        <ProposalNotReady
+          reason="not_frozen"
+          clubName={clubName}
+          crestUrl={crestUrl}
+          internalHref={internalViewHref}
+        />
       </>
     );
   }

@@ -1,26 +1,39 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toaster";
-import { Link2, CheckCircle2 } from "lucide-react";
+import { Link2, CheckCircle2, Lock } from "lucide-react";
+import { FreezeWordingButton } from "../freeze-wording-button";
 
 interface ShareLinkDisplayProps {
   proposalId: string;
   shareToken: string | null;
+  sponsorReady?: boolean;
+  needsFreeze?: boolean;
 }
 
-export function ShareLinkDisplay({ proposalId, shareToken: initialToken }: ShareLinkDisplayProps) {
+export function ShareLinkDisplay({
+  proposalId,
+  shareToken: initialToken,
+  sponsorReady = false,
+  needsFreeze = false,
+}: ShareLinkDisplayProps) {
   const [token, setToken] = useState(initialToken);
   const [loading, setLoading] = useState(false);
   const [copied, setCopied] = useState(false);
   const { toast } = useToast();
 
-  const shareUrl = token
-    ? `${typeof window !== "undefined" ? window.location.origin : ""}/proposals/view/${token}`
-    : null;
+  useEffect(() => {
+    setToken(initialToken);
+  }, [initialToken]);
+
+  const [origin, setOrigin] = useState("");
+  useEffect(() => setOrigin(window.location.origin), []);
+  const shareUrl = token ? `${origin}/proposals/view/${token}` : null;
 
   async function handleCreate() {
+    if (!sponsorReady) return;
     setLoading(true);
     try {
       const res = await fetch(`/api/proposals/${proposalId}/share`, { method: "POST" });
@@ -39,11 +52,37 @@ export function ShareLinkDisplay({ proposalId, shareToken: initialToken }: Share
   }
 
   async function copyLink() {
-    if (!shareUrl) return;
+    if (!sponsorReady || !shareUrl) return;
     await navigator.clipboard.writeText(shareUrl);
     setCopied(true);
     setTimeout(() => setCopied(false), 3000);
     toast({ title: "Link copiado!" });
+  }
+
+  if (!sponsorReady) {
+    if (needsFreeze) {
+      return (
+        <FreezeWordingButton
+          proposalId={proposalId}
+          label="Congelar texto aprovado"
+          fallbackText="Texto aprovado ainda não congelado"
+          className="gap-1.5 bg-amber-500 hover:bg-amber-600 text-slate-950"
+        />
+      );
+    }
+    return (
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        disabled
+        title="Aprove a proposta antes de gerar ou copiar o link público"
+        className="border-slate-700 bg-slate-800/60 text-slate-400 cursor-not-allowed"
+      >
+        <Lock className="h-3.5 w-3.5 mr-1.5" />
+        Link público após aprovação
+      </Button>
+    );
   }
 
   if (!token) {

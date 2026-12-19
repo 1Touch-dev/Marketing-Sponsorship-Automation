@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { BRIEF_PAST_PERIOD_WARNING, briefPeriodTouchesPast } from "@/lib/briefs/model";
+import { briefPeriodWarning } from "@/lib/briefs/model";
 
 export function BriefForm({ companyId }: { companyId: string }) {
   const router = useRouter();
@@ -48,7 +48,7 @@ export function BriefForm({ companyId }: { companyId: string }) {
     setError(j.error ?? `Could not save (${res.status})`);
   }
 
-  const pastPeriod = briefPeriodTouchesPast({ period_start: periodStart, period_end: periodEnd });
+  const periodWarning = briefPeriodWarning({ period_start: periodStart, period_end: periodEnd });
   const label = "text-xs space-y-1 block";
   return (
     <form onSubmit={submit} className="rounded-lg border bg-card p-4 space-y-3" data-testid="brief-form">
@@ -75,9 +75,9 @@ export function BriefForm({ companyId }: { companyId: string }) {
             onChange={(e) => setPeriodEnd(e.target.value)}
           />
         </label>
-        {pastPeriod && (
+        {periodWarning && (
           <p className="sm:col-span-2 text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-md px-3 py-2">
-            {BRIEF_PAST_PERIOD_WARNING}
+            {periodWarning}
           </p>
         )}
         <label className={label}>Point of contact<Input name="contact_name" required /></label>

@@ -1,6 +1,21 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { BRIEF_MAX_AGE_DAYS, briefPromptBlock, cleanBrief, evaluateGate, gateMessage, validateBrief, type BriefInput, type BriefRow } from "../lib/briefs/model";
+import {
+  BRIEF_MAX_AGE_DAYS,
+  BRIEF_PAST_PERIOD_WARNING,
+  BRIEF_PAST_START_WARNING,
+  brazilTodayIso,
+  briefPeriodIsPast,
+  briefPeriodTouchesPast,
+  briefPeriodWarning,
+  briefPromptBlock,
+  cleanBrief,
+  evaluateGate,
+  gateMessage,
+  validateBrief,
+  type BriefInput,
+  type BriefRow,
+} from "../lib/briefs/model";
 import { checkDiscoveryGate, DiscoveryGateError, saveBrief } from "../lib/briefs/store";
 import { proposalPrompt, CORITIBA_CLUB_CONTEXT_INPUT } from "../lib/bedrock/prompts";
 
@@ -162,3 +177,28 @@ test("code that generates outside a route can throw a typed error that answers 4
   assert.deepEqual([e.status, e.code, e.missing], [409, "discovery_brief_required", ["objective"]]);
   assert.ok(e instanceof Error);
 });
+
+test("past-period warnings distinguish end-in-past from start-only-in-past and use Brazil time for today", () => {
+  // 2026-12-20T01:30:00Z is 2026-12-19 22:30 in America/Sao_Paulo (UTC-3), NOT Dec 20.
+  const lateNightBrt = new Date("2026-12-20T01:30:00Z");
+  assert.equal(brazilTodayIso(lateNightBrt), "2026-12-19");
+
+  // Ending on Brazil's today ("2026-12-19") is NOT in the past even though UTC is already 2026-12-20.
+  assert.equal(briefPeriodIsPast({ period_start: "2026-12-19", period_end: "2026-12-19" }, lateNightBrt), false);
+  assert.equal(briefPeriodTouchesPast({ period_start: "2026-12-19", period_end: "2026-12-19" }, lateNightBrt), false);
+  assert.equal(briefPeriodWarning({ period_start: "2026-12-19", period_end: "2026-12-19" }, lateNightBrt), null);
+
+  // Only start date is in the past while end date is open/future: never say "ends in the past".
+  const startOnlyWarning = briefPeriodWarning({ period_start: "2026-12-01", period_end: "2027-06-30" }, lateNightBrt);
+  assert.equal(startOnlyWarning, BRIEF_PAST_START_WARNING);
+  assert.doesNotMatch(startOnlyWarning ?? "", /ends in the past/i);
+  assert.equal(briefPeriodWarning({ period_start: "2026-12-18", period_end: "" }, lateNightBrt), BRIEF_PAST_START_WARNING);
+
+  // End date strictly before Brazil's today warns that the period ends in the past.
+  assert.equal(
+    briefPeriodWarning({ period_start: "2026-01-01", period_end: "2026-12-18" }, lateNightBrt),
+    BRIEF_PAST_PERIOD_WARNING,
+  );
+  assert.equal(briefPeriodIsPast({ period_start: "2026-01-01", period_end: "2026-12-18" }, lateNightBrt), true);
+});
+

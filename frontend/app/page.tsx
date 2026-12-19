@@ -494,7 +494,9 @@ export default async function DashboardPage() {
                     ) : null}
                   </Link>
                   {item.dismissEventId ? (
-                    <HojeDismissWorkflow eventId={item.dismissEventId} />
+                    <RoleGate permission="edit_proposal">
+                      <HojeDismissWorkflow eventId={item.dismissEventId} />
+                    </RoleGate>
                   ) : null}
                 </div>
               </li>

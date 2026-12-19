@@ -1,3 +1,5 @@
+import { SPONSOR_VISIBLE_PROPOSAL_STATUSES, sponsorMayRead } from "../portal/safe-view";
+
 type Sb = any;
 type Rec = Record<string, unknown>;
 
@@ -69,3 +71,32 @@ export function withFrozen<T extends Rec>(row: T, frozen: FrozenRevision | undef
  * live text.
  */
 export const approvalIsBroken = (row: { approved_revision_id?: string | null }, frozen: FrozenRevision | undefined): boolean => !!row.approved_revision_id && !frozen;
+
+/**
+ * True only when the public /proposals/view/[token] page can actually show the offer to a sponsor:
+ * the proposal is in a sponsor-readable state AND has a valid frozen revision.
+ */
+export function isPublicShareReady(
+  row: { status?: unknown; approved_revision_id?: string | null },
+  frozen: FrozenRevision | undefined,
+): boolean {
+  return sponsorMayRead(row) && !approvalIsBroken(row, frozen) && Boolean(frozen);
+}
+
+/**
+ * True when a proposal is already in an approved/sent/active_contract state but has no frozen
+ * revision yet (for example approved before revisions existed), so staff must freeze its wording
+ * before sharing a public link or WhatsApp message.
+ */
+export function needsBaselineFreeze(
+  row: { status?: unknown; approved_revision_id?: string | null },
+  frozen: FrozenRevision | undefined,
+): boolean {
+  const hasRevId = typeof row.approved_revision_id === "string" && row.approved_revision_id.length > 0;
+  return (
+    (SPONSOR_VISIBLE_PROPOSAL_STATUSES as readonly string[]).includes(String(row.status)) &&
+    !hasRevId &&
+    !frozen
+  );
+}
+

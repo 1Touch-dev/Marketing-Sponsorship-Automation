@@ -25,10 +25,13 @@ export function ProposalNotReady({
   reason,
   clubName,
   crestUrl,
+  internalHref,
 }: {
   reason: ProposalNotReadyReason;
   clubName?: string | null;
   crestUrl?: string | null;
+  /** Passed only when signed-in staff of the proposal's own club open the link. */
+  internalHref?: string | null;
 }) {
   const copy = COPY[reason];
   return (
@@ -50,6 +53,16 @@ export function ProposalNotReady({
           <p className="text-sm text-slate-500">{copy.titleEn}</p>
         </div>
         <p className="text-sm text-slate-700 leading-relaxed">{copy.body}</p>
+        {internalHref ? (
+          <div className="pt-2">
+            <a
+              href={internalHref}
+              className="inline-flex items-center justify-center rounded-lg border border-slate-300 px-4 py-2 text-xs font-medium text-slate-800 hover:bg-slate-50 transition-colors"
+            >
+              Open internal view →
+            </a>
+          </div>
+        ) : null}
         {clubName ? (
           <p className="text-xs text-slate-400 pt-2">{clubName}</p>
         ) : null}
