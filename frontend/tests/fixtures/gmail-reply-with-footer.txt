@@ -1,0 +1,25 @@
+QA - Testing : Lets discuss
+
+On Thu, 17 Dec 2026 at 6:35 PM, Coritiba FC Patrocínios <patrocinios@mail.example.test<mailto:patrocinios@mail.example.test>> wrote:
+
+Bom dia, QA Tester! Tudo certo?
+
+Sou o Murilo e faço parte do time de patrocínios e parcerias do Coritiba SAF. É um prazer entrar em contato!
+
+Gostaria de marcar uma conversa para conhecer o momento e os objetivos da QA Test Results Walk Dec17 e apresentar possibilidades de parceria com o Coritiba SAF, incluindo oportunidades de visibilidade no Couto Pereira. A ideia é entender, juntos, como essa aproximação pode fazer sentido para a marca.
+
+Como está sua agenda nos próximos dias? Fico à disposição para combinarmos o melhor dia e horário para você.
+
+Atenciosamente,
+Murilo Leandro de Siqueira
+Executivo Comercial
+
+Ver Proposta Completa → <https://app.example.test/api/emails/EMAIL_ID_REDACTED/click?url=https%3A%2F%2Fapp.example.test%2Fproposals%2Fview%2FPROPOSAL_TOKEN_REDACTED>
+
+Ou acesse: https://app.example.test/proposals/view/PROPOSAL_TOKEN_REDACTED<https://app.example.test/api/emails/EMAIL_ID_REDACTED/click?url=https%3A%2F%2Fapp.example.test%2Fproposals%2Fview%2FPROPOSAL_TOKEN_REDACTED>
+
+
+
+Coritiba FC · Departamento Comercial
+
+Não quero mais receber estas mensagens<https://app.example.test/api/newsletter/unsubscribe?t=UNSUBSCRIBE_TOKEN_REDACTED>

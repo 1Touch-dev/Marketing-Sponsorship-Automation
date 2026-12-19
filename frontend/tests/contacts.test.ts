@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import test from "node:test";
-import { detectOptOut, emailFromHeader, evaluateRecipient, isAuthorized, rolesAsOf, stripQuoted, type RoleRow, type SuppressionRow } from "../lib/contacts/model";
+import { detectOptOut, emailFromHeader, evaluateRecipient, isAuthorized, rolesAsOf, stripOwnFooter, stripQuoted, type RoleRow, type SuppressionRow } from "../lib/contacts/model";
+import { LGPD_UNSUBSCRIBE_LINK_TEXT, NEWSLETTER_TEXT_FOOTER_PREFIX, OUTREACH_UNSUBSCRIBE_LINK_TEXT, outreachTextFooterPrefix } from "../lib/mail/footer-text";
 import { assignRole, checkRecipient, checkSend, endRole, filterRecipients, recordSuppression, setSenderAuthorization } from "../lib/contacts/store";
 
 const sup = (decision: "suppressed" | "lifted", at: string, over: Partial<SuppressionRow> = {}): SuppressionRow => ({ decision, reason_code: "asked_to_stop", note: null, actor_kind: "human", actor: "rep@club.com", source: "manual", created_at: at, ...over });
@@ -85,6 +88,63 @@ test("an opt-out phrase that is only in the quoted original is ignored", () => {
   assert.equal(stripQuoted(reply).includes("escreveu"), false);
   assert.equal(detectOptOut("> unsubscribe\nOK, pode enviar").optOut, false);
   assert.equal(detectOptOut("Não me envie mais nada.\n\nOn Tue, A wrote:\n> hi").optOut, true);
+});
+
+const gmailReply = readFileSync(path.join(__dirname, "fixtures/gmail-reply-with-footer.txt"), "utf8");
+
+test("a Gmail reply that quotes our footer under a wrapped header is not an opt-out", () => {
+  assert.equal(detectOptOut(gmailReply).optOut, false);
+  assert.equal(stripQuoted(gmailReply).trim(), "QA - Testing : Lets discuss");
+  assert.equal(stripOwnFooter(gmailReply).includes("Não quero mais receber"), false, "the footer is removed even if the quote is not found");
+  assert.equal(detectOptOut(`Por favor, não me envie mais e-mails.\n\n${gmailReply}`).optOut, true);
+});
+
+test("the same reply with Windows line endings is also not an opt-out", () => {
+  const crlf = gmailReply.replace(/\n/g, "\r\n");
+  assert.equal(detectOptOut(crlf).optOut, false);
+  assert.equal(stripQuoted(crlf).trim(), "QA - Testing : Lets discuss");
+  assert.equal(detectOptOut(`Please remove me from your list.\r\n\r\n${crlf}`).optOut, true);
+  assert.equal(stripQuoted("Vamos conversar.\r\n\r\n________________________________\r\nMe remova da lista").trim(), "Vamos conversar.");
+});
+
+test("a quote header on one line longer than 120 characters still cuts the quote, with or without our footer", () => {
+  const header = `On Thu, 17 Dec 2026 at 6:35 PM, Coritiba FC Patrocínios <patrocinios@mail.example.test<mailto:patrocinios@mail.example.test>> wrote:`;
+  assert.ok(header.length > 120);
+  const reply = `QA - Testing : Lets discuss\n\n${header}\n\nMe remova da lista.`;
+  assert.equal(stripQuoted(reply).trim(), "QA - Testing : Lets discuss");
+  assert.equal(detectOptOut(reply).optOut, false);
+});
+
+test("our own unsubscribe footers are not an opt-out, but the same words typed by the person are", () => {
+  const url = "https://app.example.test/api/newsletter/unsubscribe?t=abc.def";
+  for (const t of [
+    `Coritiba FC · Departamento Comercial\nNão quero mais receber estas mensagens<${url}>`,
+    "Coritiba FC · Departamento Comercial Não quero mais receber estas mensagens",
+    `Ok!\n\n--\n${outreachTextFooterPrefix("Coritiba FC")} ${url}`,
+    `Ok!\n\n--\n${NEWSLETTER_TEXT_FOOTER_PREFIX} ${url}`,
+    `Você está recebendo esta mensagem porque seu contato consta na lista de relacionamento comercial do Coritiba FC.\n${LGPD_UNSUBSCRIBE_LINK_TEXT}`,
+    `${LGPD_UNSUBSCRIBE_LINK_TEXT} (${url})`,
+    `Obrigado <${url}>`,
+  ]) assert.equal(detectOptOut(t).optOut, false, t);
+  assert.equal(detectOptOut(OUTREACH_UNSUBSCRIBE_LINK_TEXT).optOut, true);
+  assert.equal(detectOptOut("Descadastrar-se desta lista, por favor.").optOut, true);
+});
+
+test("wrapped, Outlook and underscore quote headers all cut the quote", () => {
+  const below = "Me remova da lista";
+  for (const header of [
+    "On Wed, Dec 17, 2026 at 3:12 PM Clube Patrocínios <a@clube.test>\n<b@clube.test> wrote:",
+    "Em qua., 17 de dez. de 2026 às 15:12, Clube Patrocínios <a@clube.test>\nescreveu:",
+    "De: Clube Patrocínios <a@clube.test>\nEnviado: quarta-feira, 17 de dezembro de 2026 15:12\nPara: Ana <ana@acme.test>\nAssunto: Proposta",
+    "From: Club <a@clube.test>\nSent: Wednesday, December 17, 2026 3:12 PM\nTo: Ana <ana@acme.test>\nSubject: Proposal",
+    "________________________________",
+    "---------- Mensagem encaminhada ---------",
+  ]) {
+    const reply = `Vamos conversar.\n\n${header}\n\n${below}`;
+    assert.equal(stripQuoted(reply).trim(), "Vamos conversar.", header);
+    assert.equal(detectOptOut(reply).optOut, false, header);
+  }
+  assert.equal(stripQuoted("Em março podemos falar.\nNão me envie mais nada.\nOn Tue, A wrote:\n> hi").includes("Não me envie"), true, "an earlier line starting with Em is not taken as the header");
 });
 
 test("the sender's address is read from a From header", () => {

@@ -3,6 +3,7 @@
  * Reply-To is the club mailbox; From stays on the verified mail subdomain.
  */
 import { clubReplyTo, mailProvider } from "./config";
+import { OUTREACH_UNSUBSCRIBE_LINK_TEXT, outreachTextFooterPrefix } from "./footer-text";
 import { MailError, sendViaSes, type MailSender } from "./ses";
 import { makeUnsubscribeToken, unsubscribeHeaders, unsubscribeUrl } from "./unsubscribe";
 
@@ -93,7 +94,7 @@ export async function sendOutreachEmail(
   const unsub = unsubscribeUrl(mail.appUrl, token);
   const headers = unsubscribeHeaders(unsub);
   const textBase = mail.bodyText || (mail.bodyHtml ? stripHtml(mail.bodyHtml) : "");
-  const text = `${textBase}\n\n--\nPara não receber mais mensagens do ${club} Patrocínios: ${unsub}`;
+  const text = `${textBase}\n\n--\n${outreachTextFooterPrefix(club)} ${unsub}`;
   const html = mail.bodyHtml ? injectOutreachUnsubscribeFooter(mail.bodyHtml, unsub, club) : undefined;
 
   const send = deps.send ?? sendViaSes;
@@ -121,7 +122,7 @@ export function injectOutreachUnsubscribeFooter(
   const footer = `
 <div style="margin-top:24px;padding-top:12px;border-top:1px solid #e5e7eb;font-size:11px;color:#9ca3af;line-height:1.5">
   <p>${club} · Departamento Comercial</p>
-  <p><a href="${unsubUrl}" style="color:#6b7280">Não quero mais receber estas mensagens</a></p>
+  <p><a href="${unsubUrl}" style="color:#6b7280">${OUTREACH_UNSUBSCRIBE_LINK_TEXT}</a></p>
 </div>`;
   if (html.includes("</body>")) return html.replace("</body>", `${footer}</body>`);
   return html + footer;
