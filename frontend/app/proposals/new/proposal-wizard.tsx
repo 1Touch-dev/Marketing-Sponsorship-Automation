@@ -405,8 +405,19 @@ export function ProposalWizard({
     setSelectedInventoryLines(prev => prev.map(l => l.inventory_id === inventoryId ? { ...l, quantity: Math.max(1, qty) } : l));
   }
 
-  function packageTotal(): number {
-    return selectedInventoryLines.reduce((sum, l) => sum + (l.price_agreed ?? 0) * l.quantity, 0);
+  /** GC-10: null rates are unpriced — show "price on request" instead of R$ 0. */
+  function packageTotalLabel(): string {
+    const unpriced = selectedInventoryLines.filter((l) => l.price_agreed == null).length;
+    const pricedSum = selectedInventoryLines.reduce(
+      (sum, l) => sum + (l.price_agreed != null ? l.price_agreed * l.quantity : 0),
+      0,
+    );
+    if (selectedInventoryLines.length === 0) return "";
+    if (unpriced === selectedInventoryLines.length || (pricedSum <= 0 && unpriced > 0)) {
+      return "price on request";
+    }
+    const sumLabel = `R$${pricedSum.toLocaleString("pt-BR")}`;
+    return unpriced > 0 ? `${sumLabel} + items on request` : sumLabel;
   }
 
   function next() {
@@ -695,7 +706,7 @@ export function ProposalWizard({
               <span className="font-medium capitalize">{selectedCompany?.company_size ?? "medium"}</span>-sized companies.
               {selectedInventoryLines.length > 0 && (
                 <span className="ml-2 text-emerald-600 font-medium">
-                  Package total: R${packageTotal().toLocaleString("pt-BR")}
+                  Package total: {packageTotalLabel()}
                 </span>
               )}
             </CardDescription>
@@ -726,7 +737,7 @@ export function ProposalWizard({
                       <span className="font-medium text-foreground">{selectedInventoryLines.length}</span> selected
                       {selectedInventoryLines.length > 0 && (
                         <span className="ml-2 text-emerald-600 font-medium">
-                          R${packageTotal().toLocaleString("pt-BR")}
+                          {packageTotalLabel()}
                         </span>
                       )}
                     </div>
@@ -847,7 +858,11 @@ export function ProposalWizard({
                                     {eff.state === "limited" && <span className="text-[10px] bg-amber-100 text-amber-700 px-1.5 py-0.5 rounded-full font-medium">Limited</span>}
                                   </div>
                                   <div className="flex items-center gap-3 mt-1 flex-wrap text-xs text-muted-foreground">
-                                    {price && <span className="text-emerald-700 font-medium">R${price.toLocaleString("pt-BR")} {rate.unit.label}{rate.unit.assumed ? " (assumed)" : ""}</span>}
+                                    {price != null ? (
+                                      <span className="text-emerald-700 font-medium">R${price.toLocaleString("pt-BR")} {rate.unit.label}{rate.unit.assumed ? " (assumed)" : ""}</span>
+                                    ) : (
+                                      <span className="text-amber-700 font-medium">price on request</span>
+                                    )}
                                     {rate.outsideCatalogRange && (
                                       <span
                                         className="bg-amber-100 text-amber-800 px-1.5 py-0.5 rounded"

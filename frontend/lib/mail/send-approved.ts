@@ -12,6 +12,7 @@ import { pushContext, person } from "@/lib/pipedrive/context";
 import { loadDelivery, recordMessageEventSafe } from "@/lib/messaging/store";
 import type { Actor } from "@/lib/identity/actor";
 import { reservedRecipientBlock } from "@/lib/email/reserved-recipient";
+import { isDeliveredEmailStatus } from "@/lib/emails/status";
 import {
   isUncertainSesFailure,
   OutreachMailNotConfiguredError,
@@ -93,7 +94,7 @@ export async function sendApprovedEmail(input: SendApprovedInput): Promise<SendA
     return { ok: false, status: 409, error: reserved.message, code: reserved.code };
   }
 
-  if (email.status === "sent") {
+  if (isDeliveredEmailStatus(email.status)) {
     return { ok: false, status: 409, error: "Email already sent" };
   }
 

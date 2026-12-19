@@ -1,6 +1,7 @@
 import { filterRecipients } from "@/lib/contacts/store";
 import { injectNewsletterFooter } from "@/lib/email/template-engine";
 import { fromFor, replyToFor } from "./config";
+import { NEWSLETTER_TEXT_FOOTER_PREFIX } from "./footer-text";
 import { MailError, type MailSender, type OutgoingMail } from "./ses";
 import { makeUnsubscribeToken, unsubscribeHeaders, unsubscribeUrl } from "./unsubscribe";
 
@@ -27,7 +28,7 @@ export function htmlToText(html: string): string {
 export function buildNewsletterMail(a: { subject: string; html: string; recipient: string; tenantId: string; appUrl: string; replyTo?: string | null }): OutgoingMail {
   const url = unsubscribeUrl(a.appUrl, makeUnsubscribeToken(a.tenantId, a.recipient));
   const html = injectNewsletterFooter(a.html, a.recipient, a.appUrl, url);
-  return { to: a.recipient, subject: a.subject, html, text: `${htmlToText(a.html)}\n\n--\nPara não receber mais estas mensagens: ${url}`, kind: "newsletter", replyTo: a.replyTo, headers: unsubscribeHeaders(url), tag: "newsletter" };
+  return { to: a.recipient, subject: a.subject, html, text: `${htmlToText(a.html)}\n\n--\n${NEWSLETTER_TEXT_FOOTER_PREFIX} ${url}`, kind: "newsletter", replyTo: a.replyTo, headers: unsubscribeHeaders(url), tag: "newsletter" };
 }
 
 /**

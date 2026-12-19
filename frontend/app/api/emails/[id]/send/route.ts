@@ -19,6 +19,7 @@ import {
   sendApprovedResultToResponse,
   type EmailSendRow,
 } from "@/lib/mail/send-approved";
+import { isDeliveredEmailStatus } from "@/lib/emails/status";
 
 export const runtime = "nodejs";
 export const maxDuration = 30;
@@ -152,7 +153,7 @@ async function postHandler(req: Request, ctx: { params: { id: string } }) {
     return NextResponse.json({ error: reserved.message, code: reserved.code }, { status: 409 });
   }
 
-  if (email.status === "sent") {
+  if (isDeliveredEmailStatus(email.status)) {
     return NextResponse.json({ error: "Email already sent" }, { status: 409 });
   }
 

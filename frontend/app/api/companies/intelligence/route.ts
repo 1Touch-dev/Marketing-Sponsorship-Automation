@@ -90,16 +90,24 @@ export async function POST(req: Request) {
   try {
     const { data: existing } = await sb
       .from("companies")
-      .select("full_intelligence")
+      .select("full_intelligence, website, domain")
       .eq("id", company_id)
       .eq("tenant_id", auth.user.tenant_id)
       .maybeSingle();
     const existingIntelligence = (existing?.full_intelligence as Record<string, unknown>) ?? {};
+    const scrapeMeta = (existingIntelligence.scrape_metadata as Record<string, unknown> | undefined) ?? {};
+    // Prefer request website, then CRM website/domain, then last scrape domain — never "Not provided" when any exist (GC-04).
+    const resolvedWebsite =
+      (typeof website === "string" && website.trim()) ||
+      (typeof existing?.website === "string" && existing.website.trim()) ||
+      (typeof existing?.domain === "string" && existing.domain.trim()) ||
+      (typeof scrapeMeta.domain === "string" && scrapeMeta.domain.trim()) ||
+      "";
 
     const tenant = await resolveClubContext(auth.user.tenant_id);
     const response = await invokeClaude({
-      system: "You are a commercial intelligence analyst for Brazilian football club sponsorships. Always respond with valid JSON only. Never use markdown code blocks or code fences.",
-      messages: [{ role: "user", content: INTELLIGENCE_PROMPT(company_name, industry, website, notes, tenant) }],
+      system: "You are a commercial intelligence analyst for Brazilian football club sponsorships. Always respond with valid JSON only. Never use markdown code blocks or code fences. If a website or domain is provided, never claim the company has an empty or missing website.",
+      messages: [{ role: "user", content: INTELLIGENCE_PROMPT(company_name, industry, resolvedWebsite || null, notes, tenant) }],
       maxTokens: 4096,
       json: true,
     });

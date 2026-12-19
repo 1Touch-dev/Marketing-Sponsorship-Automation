@@ -4,6 +4,8 @@
  * append-only ledger, never from a flag someone can flip back quietly.
  */
 
+import { LGPD_UNSUBSCRIBE_LINK_TEXT, NEWSLETTER_TEXT_FOOTER_PREFIX, OUTREACH_UNSUBSCRIBE_LINK_TEXT, outreachTextFooterPrefix, UNSUBSCRIBE_PATH } from "../mail/footer-text";
+
 export const CONTACT_ROLES = ["decision_maker", "influencer", "champion", "billing", "signatory", "legal", "technical", "other"] as const;
 export type ContactRole = (typeof CONTACT_ROLES)[number];
 
@@ -111,11 +113,61 @@ export function rolesAsOf(rows: RoleRow[], asOf: string): { current: RoleRow[]; 
 
 // ── opt-out in a reply ──────────────────────────────────────────────────────
 
-const QUOTE_MARKERS = [/^\s*>/m, /^\s*(Em|On)\s.{5,120}(escreveu|wrote)\s*:?\s*$/im, /^-{2,}\s*(Original Message|Mensagem original)/im];
+const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+/** Our footer words, allowing a mail program to re-wrap them onto several lines. */
+const words = (s: string) => s.trim().split(/\s+/).map(esc).join("\\s+");
+const LINK_AFTER = String.raw`(?=\s*[<\[(]\s*https?:)`;
+/** A footer link text only where it sits in our footer (after its lead-in line, or with its link), so the same words typed by the person still count. */
+const footerLink = (text: string, leadIn: string) => new RegExp(`(?<=${leadIn}[\\s·|]*)${words(text)}|${words(text)}${LINK_AFTER}`, "gi");
+
+const OWN_FOOTER = [
+  footerLink(OUTREACH_UNSUBSCRIBE_LINK_TEXT, String.raw`Departamento\s+Comercial`),
+  footerLink(LGPD_UNSUBSCRIBE_LINK_TEXT, String.raw`relacionamento\s+comercial\s+do\s+[^\n]{1,80}?\.`),
+  new RegExp(`${words(outreachTextFooterPrefix("CLUB")).replace("CLUB", "[^\\n:]{1,80}?")}\\s*https?:\\/\\/\\S+`, "gi"),
+  new RegExp(`${words(NEWSLETTER_TEXT_FOOTER_PREFIX)}\\s*https?:\\/\\/\\S+`, "gi"),
+  new RegExp(`\\S*${esc(UNSUBSCRIBE_PATH)}\\S*`, "gi"),
+  /<[^<>\s]*unsubscribe[^<>\s]*>/gi,
+];
+
+/** The reply without the unsubscribe footer of our own email, which replies often quote back. */
+export function stripOwnFooter(text: string): string {
+  return OWN_FOOTER.reduce((t, re) => t.replace(re, ""), text);
+}
+
+const QUOTE_MARKERS = [
+  /^\s*>/m,
+  /^\s*(Em|On)\s.{5,120}(escreveu|wrote)\s*:?\s*$/im,
+  /^\s*-{2,}\s*(Original Message|Mensagem original|Mensagem encaminhada|Forwarded message)/im,
+  /^[ \t]*_{10,}[ \t\r]*$/m,
+];
+const HEADER_END = /\b(wrote|escreveu|escribió)\s*:\s*$/i;
+const HEADER_START = /^\s*(On|Em|El)\s/i;
+const OUTLOOK_FROM = /^\s*\*?(De|From)\s*:/i;
+const OUTLOOK_DATE = /^\s*\*?(Enviado|Enviada|Sent|Date|Data)\s*:/i;
+const OUTLOOK_SUBJECT = /^\s*\*?(Assunto|Subject)\s*:/i;
+
+/** Where a quoted-email header starts when it spans lines: a wrapped "On … wrote:" or an Outlook From/Sent/Subject block. */
+function headerBlockStart(text: string): number {
+  const lines = text.split("\n");
+  const offsets: number[] = [];
+  for (let i = 0, at = 0; i < lines.length; at += lines[i].length + 1, i++) offsets.push(at);
+  for (let i = 0; i < lines.length; i++) {
+    if (HEADER_END.test(lines[i])) {
+      for (let j = i; j >= Math.max(0, i - 3) && lines[j].trim(); j--) {
+        if (HEADER_START.test(lines[j])) return offsets[j];
+      }
+    }
+    if (OUTLOOK_FROM.test(lines[i])) {
+      const next = lines.slice(i + 1, i + 5);
+      if (next.some((l) => OUTLOOK_DATE.test(l)) && next.some((l) => OUTLOOK_SUBJECT.test(l))) return offsets[i];
+    }
+  }
+  return text.length;
+}
 
 /** What the person wrote, without the email they replied to. */
 export function stripQuoted(text: string): string {
-  let cut = text.length;
+  let cut = headerBlockStart(text);
   for (const re of QUOTE_MARKERS) {
     const m = re.exec(text);
     if (m && m.index < cut) cut = m.index;
@@ -141,7 +193,7 @@ const OPT_OUT = [
 
 /** True when the reply itself asks us to stop. A plain "not interested" is not an opt-out: it declines one pitch. */
 export function detectOptOut(replyText: string): { optOut: boolean; matched?: string } {
-  const own = stripQuoted(replyText);
+  const own = stripQuoted(stripOwnFooter(replyText));
   for (const re of OPT_OUT) {
     const m = own.match(re);
     if (m) return { optOut: true, matched: m[0].trim().slice(0, 60) };

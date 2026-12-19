@@ -8,6 +8,8 @@ import { Badge } from "@/components/ui/badge";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { formatDate, truncate, cn } from "@/lib/utils";
 import { loadMetrics } from "@/lib/metrics/load";
+import { hojeFailedWorkflowsSince } from "@/lib/workflow-events";
+import { HojeDismissWorkflow } from "./hoje-dismiss-workflow";
 import {
   Building2,
   FileText,
@@ -30,6 +32,7 @@ import {
   MailOpen,
   MousePointerClick,
 } from "lucide-react";
+import { RoleGate } from "@/components/auth/role-gate";
 
 export const dynamic = "force-dynamic";
 
@@ -113,7 +116,6 @@ async function loadDashboard() {
     pendingFollowups,
     recentAudit,
     approvedProposals,
-    sentEmails,
     contractProposals,
     proposalPackages,
   ] = await Promise.all([
@@ -156,19 +158,19 @@ async function loadDashboard() {
       .limit(30),
     // KPI: approved proposals (pipeline)
     sb.from("proposals").select("id", { count: "exact", head: true }).eq("tenant_id", tenantId).eq("status", "approved"),
-  // KPI: emails sent total
-    sb.from("emails").select("id", { count: "exact", head: true }).eq("tenant_id", tenantId).eq("status", "sent"),
     // KPI: active contracts
     sb.from("proposals").select("id", { count: "exact", head: true }).eq("tenant_id", tenantId).eq("status", "active_contract"),
     // KPI: pipeline value (sum of package prices for active proposals)
     sb.from("proposal_packages").select("price_brl, proposal_id").eq("tenant_id", tenantId),
   ]);
 
+  const failedSince = hojeFailedWorkflowsSince();
   const failedWorkflows = await sb
     .from("workflow_events")
     .select("id, workflow_name, error_message", { count: "exact" })
     .eq("tenant_id", tenantId)
     .eq("status", "failed")
+    .gte("created_at", failedSince)
     .order("created_at", { ascending: false })
     .limit(8)
     .then((r) => ({
@@ -194,20 +196,6 @@ async function loadDashboard() {
   const totalRevenueBrl = (contractsData ?? []).reduce((sum, c) => sum + (Number(c.total_value_brl) || 0), 0);
   const signedContractCount = contractsData?.length ?? 0;
   const avgDealSizeBrl = signedContractCount > 0 ? Math.round(totalRevenueBrl / signedContractCount) : 0;
-
-  const { count: openedEmailsCount } = await sb
-    .from("emails")
-    .select("id", { count: "exact", head: true })
-    .eq("tenant_id", tenantId)
-    .not("opened_at", "is", null);
-  const sentEmailsCount = sentEmails.count ?? 0;
-  const openRate = sentEmailsCount > 0 ? Math.round(((openedEmailsCount ?? 0) / sentEmailsCount) * 100) : 0;
-
-  const { count: clickedEmails } = await sb
-    .from("emails")
-    .select("id", { count: "exact", head: true })
-    .eq("tenant_id", tenantId)
-    .not("clicked_at", "is", null);
 
   // Gmail OAuth status check
   const gmailStatus = await sb
@@ -289,6 +277,7 @@ async function loadDashboard() {
     // KPIs
     approvedProposalCount: m.proposals_approved.value ?? 0,
     sentEmailCount: m.emails_marked_sent.value ?? 0,
+    crmOnlyMarkedSentCount: m.emails_crm_only_marked_sent.value ?? 0,
     activeContractCount: m.contracts_active.value ?? 0,
     wonWithoutContractCount: m.proposals_won_without_contract.value ?? 0,
     pipelineValueBrl: m.pipeline_value_brl.value ?? 0,
@@ -410,7 +399,14 @@ export default async function DashboardPage() {
     return (companies as { company_name?: string }).company_name ?? null;
   };
 
-  const workItems: { key: string; href: string; kind: string; title: string; detail: string }[] = [
+  const workItems: {
+    key: string;
+    href: string;
+    kind: string;
+    title: string;
+    detail: string;
+    dismissEventId?: string;
+  }[] = [
     ...(d.waitingProposals as { id: string; title: string | null; status: string | null; companies: unknown }[]).map((p) => ({
       key: `proposal-${p.id}`,
       href: `/proposals/${p.id}`,
@@ -431,6 +427,7 @@ export default async function DashboardPage() {
       kind: "Failed workflow",
       title: event.workflow_name || "Workflow",
       detail: event.error_message ? truncate(event.error_message, 80) : "",
+      dismissEventId: event.id,
     })),
     ...d.contractRows.slice(0, 8).map((contract) => ({
       key: `contract-${contract.id}`,
@@ -455,18 +452,22 @@ export default async function DashboardPage() {
               All systems healthy
             </Badge>
           )}
-          <Button asChild variant="outline" size="sm">
-            <Link href="/campaigns">
-              <Plus className="h-4 w-4 mr-1" />
-              New Campaign
-            </Link>
-          </Button>
-          <Button asChild size="sm">
-            <Link href="/proposals/new">
-              <Zap className="h-4 w-4 mr-1" />
-              Create Proposal
-            </Link>
-          </Button>
+          <RoleGate permission="create_campaign">
+            <Button asChild variant="outline" size="sm">
+              <Link href="/campaigns">
+                <Plus className="h-4 w-4 mr-1" />
+                New Campaign
+              </Link>
+            </Button>
+          </RoleGate>
+          <RoleGate permission="create_proposal">
+            <Button asChild size="sm">
+              <Link href="/proposals/new">
+                <Zap className="h-4 w-4 mr-1" />
+                Create Proposal
+              </Link>
+            </Button>
+          </RoleGate>
         </div>
       </div>
 
@@ -479,18 +480,25 @@ export default async function DashboardPage() {
           <ul>
             {workItems.map((item) => (
               <li key={item.key} className="border-b last:border-b-0">
-                <Link
-                  href={item.href}
-                  className="flex items-center justify-between gap-3 px-4 py-2.5 hover:bg-accent transition-colors"
-                >
-                  <div className="min-w-0">
-                    <div className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">{item.kind}</div>
-                    <div className="text-sm font-medium truncate">{item.title}</div>
-                  </div>
-                  {item.detail ? (
-                    <span className="shrink-0 text-xs text-muted-foreground">{item.detail}</span>
+                <div className="flex items-center gap-2 px-4 py-2.5 hover:bg-accent transition-colors">
+                  <Link
+                    href={item.href}
+                    className="flex min-w-0 flex-1 items-center justify-between gap-3"
+                  >
+                    <div className="min-w-0">
+                      <div className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">{item.kind}</div>
+                      <div className="text-sm font-medium truncate">{item.title}</div>
+                    </div>
+                    {item.detail ? (
+                      <span className="shrink-0 text-xs text-muted-foreground max-w-[40%] truncate">{item.detail}</span>
+                    ) : null}
+                  </Link>
+                  {item.dismissEventId ? (
+                    <RoleGate permission="edit_proposal">
+                      <HojeDismissWorkflow eventId={item.dismissEventId} />
+                    </RoleGate>
                   ) : null}
-                </Link>
+                </div>
               </li>
             ))}
           </ul>
@@ -599,18 +607,22 @@ export default async function DashboardPage() {
           kept the two with no header-button equivalent, plus the FAB for
           cross-page quick-add. */}
       <div className="grid grid-cols-2 gap-3 max-w-xl">
-        <Link href="/companies/new" className="flex items-center gap-3 rounded-xl border bg-white hover:border-blue-400 hover:shadow-sm transition-all p-4 group">
-          <div className="h-9 w-9 rounded-lg bg-blue-100 flex items-center justify-center group-hover:bg-blue-200 transition-colors">
-            <Building2 className="h-4.5 w-4.5 text-blue-600" />
-          </div>
-          <div><div className="text-sm font-semibold">Add Company</div><div className="text-xs text-slate-500">+ auto-discover</div></div>
-        </Link>
-        <Link href="/media-generation" className="flex items-center gap-3 rounded-xl border bg-white hover:border-violet-400 hover:shadow-sm transition-all p-4 group">
-          <div className="h-9 w-9 rounded-lg bg-violet-100 flex items-center justify-center group-hover:bg-violet-200 transition-colors">
-            <TrendingUp className="h-4.5 w-4.5 text-violet-600" />
-          </div>
-          <div><div className="text-sm font-semibold">Generate Images</div><div className="text-xs text-slate-500">AI visuals</div></div>
-        </Link>
+        <RoleGate permission="create_company">
+          <Link href="/companies/new" className="flex items-center gap-3 rounded-xl border bg-white hover:border-blue-400 hover:shadow-sm transition-all p-4 group">
+            <div className="h-9 w-9 rounded-lg bg-blue-100 flex items-center justify-center group-hover:bg-blue-200 transition-colors">
+              <Building2 className="h-4.5 w-4.5 text-blue-600" />
+            </div>
+            <div><div className="text-sm font-semibold">Add Company</div><div className="text-xs text-slate-500">+ auto-discover</div></div>
+          </Link>
+        </RoleGate>
+        <RoleGate permission="generate_images">
+          <Link href="/media-generation" className="flex items-center gap-3 rounded-xl border bg-white hover:border-violet-400 hover:shadow-sm transition-all p-4 group">
+            <div className="h-9 w-9 rounded-lg bg-violet-100 flex items-center justify-center group-hover:bg-violet-200 transition-colors">
+              <TrendingUp className="h-4.5 w-4.5 text-violet-600" />
+            </div>
+            <div><div className="text-sm font-semibold">Generate Images</div><div className="text-xs text-slate-500">AI visuals</div></div>
+          </Link>
+        </RoleGate>
       </div>
 
       {/* Stat cards */}
@@ -670,7 +682,12 @@ export default async function DashboardPage() {
             <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Emails Sent</span>
           </div>
           <div className="text-xl font-bold text-sky-700">{d.sentEmailCount}</div>
-          <p className="text-[10px] text-muted-foreground mt-0.5">sent via SES</p>
+          <p className="text-[10px] text-muted-foreground mt-0.5">
+            sent via SES
+            {d.crmOnlyMarkedSentCount > 0
+              ? ` · ${d.crmOnlyMarkedSentCount} CRM-only, not emailed via SES`
+              : null}
+          </p>
         </Link>
 
         <div className="rounded-xl border bg-card p-4">

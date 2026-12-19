@@ -10,6 +10,16 @@ import { supabaseAdmin } from "@/lib/supabase/server";
 
 export type WorkflowStatus = "started" | "processing" | "completed" | "failed" | "retried";
 
+/** Hoje / System “active” failed workflows: older noise is aged out (GC-03). */
+export const FAILED_WORKFLOW_HOJE_MAX_AGE_DAYS = 30;
+
+/** ISO cutoff: failed workflows created before this are hidden from Hoje/System active lists. */
+export function hojeFailedWorkflowsSince(now: Date = new Date()): string {
+  const cutoff = new Date(now);
+  cutoff.setDate(cutoff.getDate() - FAILED_WORKFLOW_HOJE_MAX_AGE_DAYS);
+  return cutoff.toISOString();
+}
+
 export interface WorkflowEventInit {
   workflow_name: string;
   entity_type?: string;

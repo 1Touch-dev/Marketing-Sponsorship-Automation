@@ -34,9 +34,11 @@ import { ConvertToContractButton } from "@/components/proposals/convert-to-contr
 import { checkProposalDrift } from "@/lib/proposals/revision-store";
 import { APPROVAL_EXPIRED_REASON } from "@/lib/proposals/approval-guard";
 import { COMMERCIAL_CONTENT_KEYS } from "@/lib/proposals/revisions";
+import { isPublicShareReady, loadFrozenRevisions, needsBaselineFreeze } from "@/lib/proposals/frozen";
 import { loadProof } from "@/lib/contracts/evidence-store";
 import { ProposalPackages } from "@/components/proposals/proposal-packages";
 import { ABTestPanel } from "./ab-test-panel";
+import { FreezeWordingButton } from "./freeze-wording-button";
 import type { ProposalContent } from "@/types/database";
 import type { StrategyVariant, PricingTier, VisualPrompt, CompanyIntelligence, ExecutionBrief } from "@/lib/ai/schemas";
 
@@ -129,20 +131,27 @@ export default async function ProposalDetailPage({ params }: { params: { id: str
   const company = p.companies;
   const campaign = p.campaigns;
   const canSendOutreach = proposal.status === "approved";
-
   const approvedRevisionId = (proposal as { approved_revision_id?: string | null }).approved_revision_id ?? null;
-  let approvedRevision: { revision_number: number; title: string | null; content: Record<string, unknown> } | null = null;
-  if (approvedRevisionId) {
-    const { data: revisionRow } = await sb
-      .from("proposal_revisions")
-      .select("revision_number, title, content")
-      .eq("id", approvedRevisionId)
-      .eq("tenant_id", tenantId)
-      .maybeSingle();
-    if (revisionRow) {
-      approvedRevision = revisionRow as { revision_number: number; title: string | null; content: Record<string, unknown> };
-    }
-  }
+  const frozenRevisions = await loadFrozenRevisions(sb, tenantId, [
+    { id: proposal.id, approved_revision_id: approvedRevisionId },
+  ]);
+  const frozenRevision = frozenRevisions.get(proposal.id);
+  const sponsorReady = isPublicShareReady(
+    { status: proposal.status, approved_revision_id: approvedRevisionId },
+    frozenRevision,
+  );
+  const needsFreeze = needsBaselineFreeze(
+    { status: proposal.status, approved_revision_id: approvedRevisionId },
+    frozenRevision,
+  );
+  const approvedRevision: { revision_number: number; title: string | null; content: Record<string, unknown> } | null =
+    frozenRevision
+      ? {
+          revision_number: frozenRevision.revision_number,
+          title: frozenRevision.title,
+          content: frozenRevision.content,
+        }
+      : null;
   const drift = await checkProposalDrift(sb, tenantId, proposal.id);
   const approvalExpired = (drift.ok && drift.drift.drifted) || p.status_reason === APPROVAL_EXPIRED_REASON;
   const revisionBadgeLabel =
@@ -185,7 +194,7 @@ export default async function ProposalDetailPage({ params }: { params: { id: str
                 📄 Ver Deck PDF
               </Link>
             </Button>
-            {p.share_token && (
+            {sponsorReady && p.share_token && (
               <a
                 href={`https://wa.me/?text=${encodeURIComponent(`Proposta de Patrocínio Coritiba FC — ${p.title}\n\n${resolveAppUrl()}/proposals/view/${p.share_token}`)}`}
                 target="_blank"
@@ -197,7 +206,12 @@ export default async function ProposalDetailPage({ params }: { params: { id: str
               </a>
             )}
             <EnhanceProposalButton proposalId={proposal.id} hasIntelligence={hasIntelligenceLayer} />
-            <ProposalShareButton proposalId={proposal.id} shareToken={p.share_token ?? null} />
+            <ProposalShareButton
+              proposalId={proposal.id}
+              shareToken={p.share_token ?? null}
+              sponsorReady={sponsorReady}
+              needsFreeze={needsFreeze}
+            />
             <Button asChild variant="outline" size="sm">
               <a href={`/api/proposals/${proposal.id}/export-pdf`}>
                 📑 Export Branded PDF
@@ -230,10 +244,29 @@ export default async function ProposalDetailPage({ params }: { params: { id: str
           proposalId={proposal.id}
           proposalStatus={proposal.status}
           shareToken={p.share_token ?? null}
+          sponsorReady={sponsorReady}
+          needsFreeze={needsFreeze}
           hasImages={hasImages}
           hasLogo={hasLogo}
         />
       </div>
+
+      {needsFreeze && (
+        <div className="mb-4 rounded-md border border-amber-200 bg-amber-50 dark:bg-amber-950/20 dark:border-amber-800 px-4 py-3 flex items-center justify-between gap-4 flex-wrap">
+          <div>
+            <p className="text-sm font-semibold text-amber-900 dark:text-amber-200">
+              Approved wording has not been frozen yet
+            </p>
+            <p className="text-xs text-amber-800 dark:text-amber-300 mt-0.5">
+              Sponsors see a not-ready page until the approved wording is frozen. Freeze the current wording to unlock WhatsApp and public link sharing.
+            </p>
+          </div>
+          <FreezeWordingButton
+            proposalId={proposal.id}
+            fallbackText="Ask an approver to freeze the approved wording."
+          />
+        </div>
+      )}
 
       {/* Logo upload warning — shown when no logo is present */}
       {!hasLogo && (

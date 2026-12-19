@@ -7,6 +7,7 @@ import {
   hasUnresolvedVariables,
 } from "@/lib/email/placeholders";
 import type { EmailTemplate } from "@/types/database";
+import { LGPD_UNSUBSCRIBE_LINK_TEXT, UNSUBSCRIBE_PATH } from "@/lib/mail/footer-text";
 
 export { hasUnresolvedVariables, emailHasUnresolved };
 
@@ -255,7 +256,7 @@ export function wrapLinksForTracking(html: string, emailId: string, appUrl: stri
   return html.replace(
     /href="(https?:\/\/[^"]+)"/g,
     (match, url: string) => {
-      if (url.includes("/api/emails/") || url.includes("/api/newsletter/unsubscribe")) return match;
+      if (url.includes("/api/emails/") || url.includes(UNSUBSCRIBE_PATH)) return match;
       return `href="${appUrl}/api/emails/${emailId}/click?url=${encodeURIComponent(url)}"`;
     }
   );
@@ -304,12 +305,12 @@ function injectProposalLinkTextIfMissing(text: string, proposalLink: string): st
  */
 export function injectNewsletterFooter(html: string, recipientEmail: string, appUrl: string, unsubscribeUrl?: string): string {
   // A signed link for this one recipient when the caller has one; the old unsigned link only for callers that do not.
-  const unsub = unsubscribeUrl ?? `${appUrl}/api/newsletter/unsubscribe?email=${encodeURIComponent(recipientEmail)}`;
+  const unsub = unsubscribeUrl ?? `${appUrl}${UNSUBSCRIBE_PATH}?email=${encodeURIComponent(recipientEmail)}`;
   const footer = `
 <div style="margin-top:32px;padding-top:16px;border-top:1px solid #e5e7eb;text-align:center;font-size:11px;color:#9ca3af;line-height:1.6">
   <p>Coritiba FC · Departamento Comercial · Rua Campo Comprido, 669 · Curitiba/PR</p>
   <p>Você está recebendo esta mensagem porque seu contato consta na lista de relacionamento comercial do Coritiba FC.</p>
-  <p><a href="${unsub}" style="color:#6b7280">Descadastrar-se desta lista</a></p>
+  <p><a href="${unsub}" style="color:#6b7280">${LGPD_UNSUBSCRIBE_LINK_TEXT}</a></p>
 </div>`;
   if (html.includes("</body>")) return html.replace("</body>", `${footer}</body>`);
   return html + footer;

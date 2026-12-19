@@ -9,6 +9,7 @@ import {
   Loader2, ExternalLink, Zap, RotateCcw, Edit3, AlertCircle, XCircle
 } from "lucide-react";
 import Link from "next/link";
+import { FreezeWordingButton } from "./freeze-wording-button";
 
 type FlowStep = "draft" | "review" | "revision" | "approved" | "images" | "landing" | "contract";
 
@@ -16,6 +17,10 @@ interface ApprovalFlowPanelProps {
   proposalId: string;
   proposalStatus: string;
   shareToken: string | null;
+  /** True when the public share page is ready for sponsors (approved + frozen wording). */
+  sponsorReady?: boolean;
+  /** True when approved/sent/active_contract has no frozen revision yet. */
+  needsFreeze?: boolean;
   hasImages: boolean;
   hasLogo?: boolean;
 }
@@ -70,6 +75,8 @@ export function ApprovalFlowPanel({
   proposalId,
   proposalStatus,
   shareToken,
+  sponsorReady = false,
+  needsFreeze = false,
   hasImages,
   hasLogo = true,
 }: ApprovalFlowPanelProps) {
@@ -251,22 +258,43 @@ export function ApprovalFlowPanel({
           </div>
         )}
 
-        {/* APPROVED with images — create share link */}
+        {/* APPROVED with images — create share link (or freeze wording first) */}
         {isApproved && hasImages && !shareToken && (
           <div className="space-y-2">
-            <p className="text-xs text-slate-600 dark:text-slate-400">
-              Images ready. Create a share link to publish the landing page.
-            </p>
-            <Button size="sm" variant="outline" className="gap-1 w-full" asChild>
-              <Link href={`/proposals/${proposalId}/edit`}>
-                <Edit3 className="h-3.5 w-3.5" /> Still need to edit?
-              </Link>
-            </Button>
+            {needsFreeze ? (
+              <>
+                <p className="text-xs text-amber-700 dark:text-amber-400">
+                  Freeze the approved wording before publishing a share link for sponsors.
+                </p>
+                <div className="flex gap-2 flex-wrap">
+                  <FreezeWordingButton
+                    proposalId={proposalId}
+                    fallbackText="Ask an approver to freeze the approved wording."
+                  />
+                  <Button size="sm" variant="outline" className="gap-1 flex-1" asChild>
+                    <Link href={`/proposals/${proposalId}/view`} target="_blank">
+                      <ExternalLink className="h-3.5 w-3.5" />Internal view
+                    </Link>
+                  </Button>
+                </div>
+              </>
+            ) : (
+              <>
+                <p className="text-xs text-slate-600 dark:text-slate-400">
+                  Images ready. Create a share link to publish the landing page.
+                </p>
+                <Button size="sm" variant="outline" className="gap-1 w-full" asChild>
+                  <Link href={`/proposals/${proposalId}/edit`}>
+                    <Edit3 className="h-3.5 w-3.5" /> Still need to edit?
+                  </Link>
+                </Button>
+              </>
+            )}
           </div>
         )}
 
-        {/* SENT / share link live */}
-        {shareToken && !isContract && (
+        {/* Share link — live for sponsors only when sponsorReady */}
+        {shareToken && !isContract && sponsorReady && (
           <div className="space-y-2">
             <p className="text-xs text-slate-600 dark:text-slate-400">Landing page is live and shareable.</p>
             <div className="flex gap-2">
@@ -281,6 +309,46 @@ export function ApprovalFlowPanel({
                 </Link>
               </Button>
             </div>
+          </div>
+        )}
+        {shareToken && !isContract && !sponsorReady && (
+          <div className="space-y-2">
+            {needsFreeze ? (
+              <>
+                <p className="text-xs text-amber-700 dark:text-amber-400">
+                  Approved wording is not frozen yet — freeze it to unlock the public share link, or open the internal view.
+                </p>
+                <div className="flex gap-2 flex-wrap">
+                  <FreezeWordingButton
+                    proposalId={proposalId}
+                    fallbackText="Ask an approver to freeze wording."
+                  />
+                  <Button size="sm" variant="outline" className="gap-1 flex-1" asChild>
+                    <Link href={`/proposals/${proposalId}/view`} target="_blank">
+                      <ExternalLink className="h-3.5 w-3.5" />Internal view
+                    </Link>
+                  </Button>
+                </div>
+              </>
+            ) : (
+              <>
+                <p className="text-xs text-amber-700 dark:text-amber-400">
+                  Public share link stays locked until the proposal is approved. Use the internal view to preview the draft.
+                </p>
+                <div className="flex gap-2">
+                  <Button size="sm" variant="outline" className="gap-1 flex-1" asChild>
+                    <Link href={`/proposals/${proposalId}/view`} target="_blank">
+                      <ExternalLink className="h-3.5 w-3.5" />Internal view
+                    </Link>
+                  </Button>
+                  <Button size="sm" variant="outline" className="gap-1 flex-1" asChild>
+                    <Link href={`/proposals/${proposalId}/edit`}>
+                      <Edit3 className="h-3.5 w-3.5" /> Edit
+                    </Link>
+                  </Button>
+                </div>
+              </>
+            )}
           </div>
         )}
 

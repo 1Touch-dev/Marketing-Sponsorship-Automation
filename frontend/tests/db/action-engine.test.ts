@@ -19,7 +19,7 @@ const seed = `
 const bia: Who = { kind: "approver", id: "u-bia", email: "bia@club.com" };
 const ana: Who = { kind: "human", id: "u-ana", email: "ana@club.com" };
 const agent: Who = { kind: "agent", id: "agent:outreach-agent@v1" };
-const plan = { scope: { company_id: CO }, tools: ["send_email"], inputs: { email_id: EMAIL }, expected_effects: ["Email marked sent and logged in the CRM"], cost_ceiling_usd: 0.05, stop_conditions: ["Recipient suppressed", "Approval withdrawn"] };
+const plan = { scope: { company_id: CO }, tools: ["send_email"], inputs: { email_id: EMAIL }, expected_effects: ["The email is sent through the platform mail path (Amazon SES when configured) and an activity is logged in the CRM."], cost_ceiling_usd: 0.05, stop_conditions: ["Recipient suppressed", "Approval withdrawn"] };
 
 async function assignment(db: PGlite) {
   return ((await db.query("SELECT a.id FROM public.agent_assignments a JOIN public.agent_definitions d ON d.id = a.definition_id WHERE d.key = 'outreach-agent'")).rows[0] as any).id as string;

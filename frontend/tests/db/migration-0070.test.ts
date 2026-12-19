@@ -20,7 +20,7 @@ const val = async (db: any, sql: string, params: unknown[] = []) => (await db.qu
 const world = () => freshDb(MIG, { seed });
 
 const plan = (over: Record<string, unknown> = {}) => ({
-  scope: { company_id: CO_A }, tools: ["send_email"], inputs: { email_id: EMAIL }, expected_effects: ["The email is marked sent and logged in the CRM"],
+  scope: { company_id: CO_A }, tools: ["send_email"], inputs: { email_id: EMAIL }, expected_effects: ["The email is sent through the platform mail path (Amazon SES when configured) and an activity is logged in the CRM."],
   cost_ceiling_usd: 0.05, stop_conditions: ["The recipient is on the do-not-contact list", "The approval is withdrawn"], ...over,
 });
 const assignmentOf = async (db: any, key: string) => (await val(db, "SELECT a.id FROM public.agent_assignments a JOIN public.agent_definitions d ON d.id = a.definition_id WHERE d.key = $1 AND a.revoked_at IS NULL ORDER BY a.created_at DESC LIMIT 1", [key])).id as string;
