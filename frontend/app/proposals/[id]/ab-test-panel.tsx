@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -8,7 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import {
-  FlaskConical, X, Eye, AlertCircle, CheckCircle2, Users, MessageSquare,
+  FlaskConical, X, Eye, AlertCircle, CheckCircle2, Users, MessageSquare, ExternalLink,
 } from "lucide-react";
 import type { ProposalAbTestConfig } from "@/lib/proposals/ab-test";
 import type { ProposalAbMetrics } from "@/lib/proposals/engagement";
@@ -152,7 +153,7 @@ export function ABTestPanel({
           )}
         </CardTitle>
         <CardDescription className="text-xs">
-          Test hero or CTA copy on the share link. Sticky assignment is automatic; use ?v=A/B only to preview.
+          Test hero or CTA copy on the landing page. Use Preview A / B to inspect variants before or after approval without counting views.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
@@ -182,11 +183,31 @@ export function ABTestPanel({
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <div className="rounded-md border p-2 bg-white">
-                  <p className="text-[10px] font-semibold text-muted-foreground uppercase mb-1">Variant A</p>
+                  <div className="flex items-center justify-between gap-1 mb-1">
+                    <p className="text-[10px] font-semibold text-muted-foreground uppercase">Variant A</p>
+                    <Link
+                      href={`/proposals/${proposalId}/view?v=A`}
+                      target="_blank"
+                      data-testid="proposal-ab-preview-A"
+                      className="inline-flex items-center gap-0.5 text-[10px] font-medium text-primary hover:underline"
+                    >
+                      Preview A <ExternalLink className="h-2.5 w-2.5" />
+                    </Link>
+                  </div>
                   <p className="text-xs">{config.variant_a}</p>
                 </div>
                 <div className="rounded-md border p-2 bg-indigo-50 border-indigo-200">
-                  <p className="text-[10px] font-semibold text-indigo-600 uppercase mb-1">Variant B</p>
+                  <div className="flex items-center justify-between gap-1 mb-1">
+                    <p className="text-[10px] font-semibold text-indigo-600 uppercase">Variant B</p>
+                    <Link
+                      href={`/proposals/${proposalId}/view?v=B`}
+                      target="_blank"
+                      data-testid="proposal-ab-preview-B"
+                      className="inline-flex items-center gap-0.5 text-[10px] font-medium text-indigo-700 hover:underline"
+                    >
+                      Preview B <ExternalLink className="h-2.5 w-2.5" />
+                    </Link>
+                  </div>
                   <p className="text-xs">{config.variant_b}</p>
                 </div>
               </div>

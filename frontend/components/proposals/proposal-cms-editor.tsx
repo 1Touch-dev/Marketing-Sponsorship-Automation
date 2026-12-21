@@ -56,6 +56,12 @@ interface ProposalCMSEditorProps {
     state?: string;
     claims?: import("@/lib/claims/sponsor-claims").SponsorClaimMap;
   };
+  /** Optional A/B variant preview (?v=A or ?v=B on internal view); overrides displayed hero title without altering saved CMS fields. */
+  abPreview?: {
+    variant: "A" | "B";
+    element: "hero_text" | "cta_text" | "package_layout";
+    heroTitle: string;
+  } | null;
 }
 
 type ContentFields = {
@@ -84,7 +90,7 @@ const CMS_FIELDS: Array<{
 ];
 
 export function ProposalCMSEditor({
-  proposal, company, campaign, approvedImages = [], companyId, tenant,
+  proposal, company, campaign, approvedImages = [], companyId, tenant, abPreview = null,
 }: ProposalCMSEditorProps) {
   const [editMode, setEditMode] = useState(false);
   const [activeTemplate, setActiveTemplate] = useState<LandingTemplateId>("premium");
@@ -103,9 +109,14 @@ export function ProposalCMSEditor({
     });
   }, []);
 
+  const baseMergedContent = { ...proposal.content, ...localContent } as ProposalContent;
   const mergedProposal = {
     ...proposal,
-    content: { ...proposal.content, ...localContent } as ProposalContent,
+    title: abPreview?.element === "hero_text" ? abPreview.heroTitle : proposal.title,
+    content:
+      abPreview?.element === "hero_text"
+        ? ({ ...baseMergedContent, title: abPreview.heroTitle } as ProposalContent)
+        : baseMergedContent,
   };
 
   return (

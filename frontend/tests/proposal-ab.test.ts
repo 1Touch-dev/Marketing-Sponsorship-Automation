@@ -1,5 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
 import {
   applyAbDisplay,
   isAbVariant,
@@ -7,6 +9,7 @@ import {
   parseAbVariant,
   parseProposalAbConfig,
   resolveProposalAb,
+  resolveStaffAbPreview,
   suggestProposalAbLeader,
   MIN_UNIQUE_VISITORS_FOR_LEADING,
   type ProposalAbTestConfig,
@@ -152,5 +155,73 @@ test("metricsWindowFromConfig freezes at winner_picked_at or archived_at", () =>
       archived_at: "2026-03-01T00:00:00Z",
     }),
     { since: "2026-01-01T00:00:00Z", until: "2026-03-01T00:00:00Z" },
+  );
+});
+
+test("resolveStaffAbPreview previews Variant A/B before approval without altering default internal view", () => {
+  const heroCfg = {
+    element: "hero_text",
+    variant_a: "Headline A",
+    variant_b: "Headline B",
+    created_at: "2026-01-01T00:00:00Z",
+    status: "running",
+  };
+
+  // Without ?v= -> base proposal title & default CTA untouched
+  const base = resolveStaffAbPreview({
+    rawConfig: heroCfg,
+    queryV: null,
+    originalTitle: "Draft Title",
+    defaultCta: "Tenho Interesse",
+  });
+  assert.equal(base.preview, null);
+  assert.equal(base.ctaText, "Tenho Interesse");
+  assert.ok(base.config);
+
+  // With ?v=A and ?v=B -> applies hero variant even before approval / even if archived
+  const prevA = resolveStaffAbPreview({
+    rawConfig: heroCfg,
+    queryV: "A",
+    originalTitle: "Draft Title",
+    defaultCta: "Tenho Interesse",
+  });
+  assert.equal(prevA.preview?.variant, "A");
+  assert.equal(prevA.preview?.heroTitle, "Headline A");
+
+  const prevB = resolveStaffAbPreview({
+    rawConfig: { ...heroCfg, status: "archived" },
+    queryV: "B",
+    originalTitle: "Draft Title",
+    defaultCta: "Tenho Interesse",
+  });
+  assert.equal(prevB.preview?.variant, "B");
+  assert.equal(prevB.preview?.heroTitle, "Headline B");
+
+  // CTA variant preview
+  const ctaPrevB = resolveStaffAbPreview({
+    rawConfig: baseConfig(),
+    queryV: "B",
+    originalTitle: "Draft Title",
+    defaultCta: "Tenho Interesse",
+  });
+  assert.equal(ctaPrevB.preview?.variant, "B");
+  assert.equal(ctaPrevB.ctaText, "Quero Saber Mais");
+  assert.equal(ctaPrevB.preview?.heroTitle, "Draft Title");
+});
+
+test("internal proposal view and A/B panel wire ?v=A and ?v=B preview without ViewTracker", () => {
+  const root = path.resolve(__dirname, "..");
+  const internalView = fs.readFileSync(path.join(root, "app/proposals/[id]/view/page.tsx"), "utf8");
+  const abPanel = fs.readFileSync(path.join(root, "app/proposals/[id]/ab-test-panel.tsx"), "utf8");
+  const publicView = fs.readFileSync(path.join(root, "app/(public)/proposals/view/[token]/page.tsx"), "utf8");
+
+  assert.match(internalView, /resolveStaffAbPreview\(/, "internal view resolves ?v=A/B");
+  assert.doesNotMatch(internalView, /ViewTracker/, "internal view never mounts ViewTracker");
+  assert.match(abPanel, /\/proposals\/\$\{proposalId\}\/view\?v=A/, "A/B panel links to Variant A internal preview");
+  assert.match(abPanel, /\/proposals\/\$\{proposalId\}\/view\?v=B/, "A/B panel links to Variant B internal preview");
+  assert.match(
+    publicView,
+    /\/proposals\/\$\{proposal\.id\}\/view\$\{previewV \? `\?v=\$\{previewV\}` : ""\}/,
+    "ProposalNotReady internalHref preserves ?v=A/B for club staff",
   );
 });

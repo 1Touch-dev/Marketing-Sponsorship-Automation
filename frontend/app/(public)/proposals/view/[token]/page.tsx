@@ -68,8 +68,12 @@ export default async function PublicProposalViewPage({
   // no such file); other tenants use whatever they've actually configured.
   const crestUrl = isCoritiba ? "/brand/coritiba_logo.png" : (tenant?.branding.crest_url ?? null);
 
+  const previewV =
+    searchParams?.v === "A" || searchParams?.v === "B" ? searchParams.v : null;
   const isClubStaff = Boolean(staff && staff.tenant_id === tenantId);
-  const internalViewHref = isClubStaff ? `/proposals/${proposal.id}/view` : null;
+  const internalViewHref = isClubStaff
+    ? `/proposals/${proposal.id}/view${previewV ? `?v=${previewV}` : ""}`
+    : null;
 
   // Only a proposal the club has approved (with frozen wording) is the sponsor's to read. Staff preview lives on the
   // internal view (/proposals/[id]/view); anyone opening a non-ready public link gets a clear not-ready page.
@@ -95,8 +99,6 @@ export default async function PublicProposalViewPage({
   const abConfig = parseProposalAbConfig(
     (proposal as { ab_test_config?: unknown }).ab_test_config,
   );
-  const previewV =
-    searchParams?.v === "A" || searchParams?.v === "B" ? searchParams.v : null;
   const cookieStore = cookies();
   const cookieVariant = abConfig
     ? cookieStore.get(abCookieName(proposal.id))?.value ?? null
