@@ -4,7 +4,7 @@
  * competitors, suppliers, and sponsorship-fit brands for any company.
  */
 
-import { batchSearchGoogle } from "@/lib/intelligence/google-search";
+import { batchSearchGoogle, summarizeApifyFailure, type ApifySearchFailure } from "@/lib/intelligence/google-search";
 import { invokeClaude } from "@/lib/bedrock/client";
 import { logger } from "@/lib/monitoring/logger";
 import { CORITIBA_CLUB_CONTEXT_INPUT, type ClubContextInput } from "@/lib/bedrock/prompts";
@@ -55,6 +55,8 @@ export type CompetitorDiscoveryResult = {
   };
   discovered_at: string;
   apify_used: boolean;
+  /** Why the live web search produced nothing, when it failed; null when it worked or simply found nothing. */
+  apify_error: ApifySearchFailure | null;
   queries_executed: number;
 };
 
@@ -72,6 +74,7 @@ export async function discoverCompetitors(
   // STEP 2: Run Apify Google Search (batch)
   let searchResults: Awaited<ReturnType<typeof batchSearchGoogle>> = [];
   let apifyUsed = false;
+  let apifyError: ApifySearchFailure | null = null;
   try {
     searchResults = await batchSearchGoogle(queries.slice(0, 6), {
       lang: "pt-BR",
@@ -80,12 +83,17 @@ export async function discoverCompetitors(
       timeoutMs: 50_000,
     });
     apifyUsed = searchResults.some((r) => r.organic_results.length > 0);
+    apifyError = summarizeApifyFailure(searchResults);
     logger.info("Batch search completed", {
       queries_run: searchResults.length,
       total_results: searchResults.reduce((s, r) => s + r.organic_results.length, 0),
     });
   } catch (err) {
-    logger.warn("Apify search failed, proceeding with AI-only discovery", { error: String(err) });
+    apifyError = { kind: "failed", message: "Apify web search failed. Showing AI-only results." };
+    logger.warn("Apify search threw unexpectedly", { error: String(err) });
+  }
+  if (apifyError) {
+    logger.warn("Apify search failed, proceeding with AI-only discovery", { company_id: company.id, kind: apifyError.kind });
   }
 
   // STEP 3: Aggregate search signals
@@ -106,6 +114,7 @@ export async function discoverCompetitors(
     ...enriched,
     search_queries_run: queries,
     apify_used: apifyUsed,
+    apify_error: apifyError,
     queries_executed: queries.length,
     discovered_at: new Date().toISOString(),
   };
@@ -190,7 +199,7 @@ async function aiClassifyCompetitors(
   signals: SearchSignals,
   queries: string[],
   tenant: ClubContextInput
-): Promise<Omit<CompetitorDiscoveryResult, "search_queries_run" | "discovered_at" | "apify_used" | "queries_executed">> {
+): Promise<Omit<CompetitorDiscoveryResult, "search_queries_run" | "discovered_at" | "apify_used" | "apify_error" | "queries_executed">> {
   const clubName = tenant.club_facts.short_name ?? tenant.club_facts.club_name;
   const rivalsList = tenant.club_facts.rival_clubs?.map((r) => r.split(" —")[0]).join(", ") ?? "any Brazilian football club";
   const prompt = `You are ${clubName}'s commercial intelligence analyst.
@@ -256,7 +265,7 @@ Based on all signals above, provide comprehensive competitor intelligence. Retur
 
   try {
     const match = result.text.match(/\{[\s\S]*\}/);
-    if (match) return JSON.parse(match[0]) as Omit<CompetitorDiscoveryResult, "search_queries_run" | "discovered_at" | "apify_used" | "queries_executed">;
+    if (match) return JSON.parse(match[0]) as Omit<CompetitorDiscoveryResult, "search_queries_run" | "discovered_at" | "apify_used" | "apify_error" | "queries_executed">;
   } catch { /* fallback */ }
 
   return {

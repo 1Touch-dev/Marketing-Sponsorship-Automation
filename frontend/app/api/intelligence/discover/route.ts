@@ -12,6 +12,7 @@ import { enqueueJob } from "@/lib/jobs/queue";
 import { recordAudit } from "@/lib/audit/log";
 import { logger } from "@/lib/monitoring/logger";
 import type { CompetitorDiscoveryResult } from "@/lib/intelligence/competitor-engine";
+import { isUsableCachedDiscovery, shouldPersistDiscovery } from "@/lib/intelligence/discovery-persist";
 import { requirePermission } from "@/lib/auth/server-permission";
 import { resolveClubContext } from "@/lib/tenants/club-context";
 import { userActor, type Actor } from "@/lib/identity/actor";
@@ -38,8 +39,8 @@ export async function POST(req: Request) {
     // Cache check
     if (!force_refresh) {
       const cached = await readIntelCache<CompetitorDiscoveryResult>(company_id, "competitor_discovery");
-      if (cached) {
-        return NextResponse.json({ success: true, from_cache: true, ...cached });
+      if (cached && isUsableCachedDiscovery(cached)) {
+        return NextResponse.json({ success: true, from_cache: true, persisted: true, ...cached });
       }
     }
 
@@ -64,6 +65,7 @@ export async function POST(req: Request) {
     logger.info("Competitor discovery API completed", {
       company_id,
       competitors_found: result.competitors.length,
+      persisted: result.persisted,
       duration_ms: Date.now() - startTime,
     });
 
@@ -77,7 +79,7 @@ export async function POST(req: Request) {
   }
 }
 
-async function runDiscoveryAndPersist(actor: Actor, company: CompanyRow, jobId: string | null, tenantId: string): Promise<CompetitorDiscoveryResult> {
+async function runDiscoveryAndPersist(actor: Actor, company: CompanyRow, jobId: string | null, tenantId: string): Promise<CompetitorDiscoveryResult & { persisted: boolean }> {
   try {
     const tenant = await resolveClubContext(tenantId);
     const result = await discoverCompetitors({
@@ -91,29 +93,32 @@ async function runDiscoveryAndPersist(actor: Actor, company: CompanyRow, jobId: 
       full_intelligence: company.full_intelligence as Record<string, unknown> | null,
     }, tenant);
 
-    // Persist results
-    await writeIntelCache(company.id, "competitor_discovery", result);
+    const persisted = shouldPersistDiscovery(result);
+    if (persisted) {
+      // Persist results
+      await writeIntelCache(company.id, "competitor_discovery", result);
 
-    // Update top-level fields for easy access
-    const sb = supabaseAdmin();
-    const { data: existing } = await sb.from("companies").select("full_intelligence").eq("id", company.id).eq("tenant_id", tenantId).maybeSingle();
-    const currentIntel = (existing?.full_intelligence ?? {}) as Record<string, unknown>;
+      // Update top-level fields for easy access
+      const sb = supabaseAdmin();
+      const { data: existing } = await sb.from("companies").select("full_intelligence").eq("id", company.id).eq("tenant_id", tenantId).maybeSingle();
+      const currentIntel = (existing?.full_intelligence ?? {}) as Record<string, unknown>;
 
-    await sb.from("companies").update({
-      full_intelligence: {
-        ...currentIntel,
-        competitors: result.competitors,
-        market_categories: result.market_categories,
-        keyword_clusters: result.keyword_clusters,
-        sponsorship_landscape: result.sponsorship_landscape,
-        industry_graph: result.industry_graph,
-        coritiba_positioning: result.coritiba_positioning,
-        competitor_discovery: { data: result, cached_at: new Date().toISOString(), ttl_ms: 7 * 24 * 60 * 60 * 1000 },
-        last_discovery_at: new Date().toISOString(),
-        discovery_method: result.apify_used ? "apify+claude" : "claude_only",
-      },
-      intelligence_updated_at: new Date().toISOString(),
-    }).eq("id", company.id).eq("tenant_id", tenantId);
+      await sb.from("companies").update({
+        full_intelligence: {
+          ...currentIntel,
+          competitors: result.competitors,
+          market_categories: result.market_categories,
+          keyword_clusters: result.keyword_clusters,
+          sponsorship_landscape: result.sponsorship_landscape,
+          industry_graph: result.industry_graph,
+          coritiba_positioning: result.coritiba_positioning,
+          competitor_discovery: { data: result, cached_at: new Date().toISOString(), ttl_ms: 7 * 24 * 60 * 60 * 1000 },
+          last_discovery_at: new Date().toISOString(),
+          discovery_method: result.apify_used ? "apify+claude" : "claude_only",
+        },
+        intelligence_updated_at: new Date().toISOString(),
+      }).eq("id", company.id).eq("tenant_id", tenantId);
+    }
 
     await recordAudit({ actor,
       action: "company.competitor_discovery_completed",
@@ -122,12 +127,14 @@ async function runDiscoveryAndPersist(actor: Actor, company: CompanyRow, jobId: 
       metadata: {
         competitors_found: result.competitors.length,
         apify_used: result.apify_used,
+        apify_error_kind: result.apify_error?.kind ?? null,
+        persisted,
         queries_run: result.queries_executed,
       },
     });
 
     if (jobId) logger.info("Job completed", { job_id: jobId });
-    return result;
+    return { ...result, persisted };
   } catch (err) {
     if (jobId) logger.error("Job failed", { job_id: jobId });
     throw err;

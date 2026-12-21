@@ -5,7 +5,7 @@
  */
 
 import { NextResponse } from "next/server";
-import { batchSearchGoogle } from "@/lib/intelligence/google-search";
+import { batchSearchGoogle, summarizeApifyFailure, type ApifySearchFailure } from "@/lib/intelligence/google-search";
 import { invokeClaude } from "@/lib/bedrock/client";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import { recordAudit } from "@/lib/audit/log";
@@ -57,6 +57,7 @@ export async function POST(req: Request) {
     // Run Apify searches
     let searchResults: Awaited<ReturnType<typeof batchSearchGoogle>> = [];
     let apifyUsed = false;
+    let apifyError: ApifySearchFailure | null = null;
     try {
       searchResults = await batchSearchGoogle(queries.slice(0, 5), {
         lang: "pt-BR",
@@ -65,9 +66,12 @@ export async function POST(req: Request) {
         timeoutMs: 50_000,
       });
       apifyUsed = searchResults.some((r) => r.organic_results.length > 0);
+      apifyError = summarizeApifyFailure(searchResults);
     } catch (err) {
-      logger.warn("Apify search failed for industry expand", { industry, error: String(err) });
+      apifyError = { kind: "failed", message: "Apify web search failed. Showing AI-only results." };
+      logger.warn("Apify search threw for industry expand", { industry, error: String(err) });
     }
+    if (apifyError) logger.warn("Apify search failed for industry expand", { industry, kind: apifyError.kind });
 
     // Aggregate domains found
     const domains = searchResults.flatMap((r) =>
@@ -81,8 +85,10 @@ export async function POST(req: Request) {
     // AI enrichment
     const brands = await aiDiscoverBrands(industry, scope, uniqueDomains, keywords, limit, tenant);
 
-    // Persist to Supabase as discovered leads if company_id provided
-    if (company_id && brands.length > 0) {
+    // Persist to Supabase as discovered leads if company_id provided. An AI-only fallback (Apify failed or found
+    // nothing) is shown but must not replace a saved expansion built from live data.
+    const persisted = !!company_id && brands.length > 0 && apifyUsed && !apifyError;
+    if (persisted) {
       const sb = supabaseAdmin();
       const { data: existing } = await sb.from("companies").select("full_intelligence").eq("id", company_id).eq("tenant_id", auth.user.tenant_id).maybeSingle();
       const intel = (existing?.full_intelligence ?? {}) as Record<string, unknown>;
@@ -106,7 +112,7 @@ export async function POST(req: Request) {
       action: "intelligence.industry_expand",
       entity_type: company_id ? "company" : "system",
       entity_id: company_id ?? "system",
-      metadata: { industry, scope, brands_found: brands.length, apify_used: apifyUsed, duration_ms: Date.now() - startTime },
+      metadata: { industry, scope, brands_found: brands.length, apify_used: apifyUsed, apify_error_kind: apifyError?.kind ?? null, persisted, duration_ms: Date.now() - startTime },
     });
 
     return NextResponse.json({
@@ -116,6 +122,8 @@ export async function POST(req: Request) {
       brands,
       keywords,
       apify_used: apifyUsed,
+      apify_error: apifyError,
+      persisted,
       domains_found: uniqueDomains.length,
       duration_ms: Date.now() - startTime,
     });
