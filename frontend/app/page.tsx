@@ -9,6 +9,7 @@ import { StatusBadge } from "@/components/shared/status-badge";
 import { formatDate, truncate, cn } from "@/lib/utils";
 import { loadMetrics } from "@/lib/metrics/load";
 import { hojeFailedWorkflowsSince } from "@/lib/workflow-events";
+import { getRecentProposalInterests, hojeInterestsSince } from "@/lib/proposals/engagement";
 import { HojeDismissWorkflow } from "./hoje-dismiss-workflow";
 import {
   Building2,
@@ -63,6 +64,7 @@ const AUDIT_ACTION_LABELS: Record<string, string> = {
   "proposal.approve": "Proposal approved",
   "proposal.edited": "Proposal edited",
   "proposal.view": "Proposal viewed",
+  "proposal.interest_submitted": "Sponsor sent interest form",
   "proposal.submit_review": "Proposal submitted for review",
   "proposal.share_created": "Proposal share link created",
   "proposal.access_gate_enabled": "Proposal access protection enabled",
@@ -179,6 +181,9 @@ async function loadDashboard() {
       error: r.error?.message ?? null,
     }));
 
+  // Sponsor interest-form submissions from the last week, listed first on Hoje (no phone/email/message here).
+  const recentInterests = await getRecentProposalInterests(sb, tenantId, hojeInterestsSince());
+
   // Revenue from signed contracts
   // Found live-testing the 2026-09-23 dashboard fix: this selected
   // "total_value", a column that has never existed on contracts (the real
@@ -265,8 +270,10 @@ async function loadDashboard() {
       pendingApprovals.error?.message
       ?? pendingFollowups.error?.message
       ?? failedWorkflows.error
+      ?? recentInterests.error
       ?? contractsError?.message
       ?? null,
+    interestRows: recentInterests.rows,
     waitingProposals: pendingApprovals.data ?? [],
     pendingFollowupRows: pendingFollowups.data ?? [],
     failedWorkflowRows: failedWorkflows.rows,
@@ -407,6 +414,13 @@ export default async function DashboardPage() {
     detail: string;
     dismissEventId?: string;
   }[] = [
+    ...d.interestRows.map((row) => ({
+      key: `interest-${row.id}`,
+      href: `/proposals/${row.proposal_id}#interest`,
+      kind: "Sponsor interest",
+      title: row.proposal_title || "Proposal",
+      detail: [row.contact_name, row.company].filter(Boolean).join(" · "),
+    })),
     ...(d.waitingProposals as { id: string; title: string | null; status: string | null; companies: unknown }[]).map((p) => ({
       key: `proposal-${p.id}`,
       href: `/proposals/${p.id}`,

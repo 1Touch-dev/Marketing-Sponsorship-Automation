@@ -270,3 +270,105 @@ export async function getProposalVisitorBreakdown(
     (a, b) => new Date(b.last_viewed_at).getTime() - new Date(a.last_viewed_at).getTime(),
   );
 }
+
+/**
+ * Interest-form submissions (proposal_interests, migration 0069 + variant from 0084), shown to staff on the
+ * proposal page and on Hoje. The table holds personal data, so every read is scoped to the tenant.
+ */
+export interface ProposalInterestRow {
+  id: string;
+  proposal_id: string;
+  contact_name: string | null;
+  contact_email: string | null;
+  contact_phone: string | null;
+  company: string | null;
+  message: string | null;
+  variant: "A" | "B" | null;
+  created_at: string;
+}
+
+/** Newest first. Returns [] on any error, including a migration that has not been applied. */
+export async function getProposalInterests(
+  sb: ReturnType<typeof supabaseAdmin>,
+  tenantId: string,
+  proposalId: string,
+  limit = 50,
+): Promise<ProposalInterestRow[]> {
+  try {
+    const { data, error } = await sb
+      .from("proposal_interests" as "companies")
+      .select("id, proposal_id, contact_name, contact_email, contact_phone, company, message, variant, created_at" as "id")
+      .eq("tenant_id", tenantId)
+      .eq("proposal_id", proposalId)
+      .order("created_at", { ascending: false })
+      .limit(limit);
+    if (error) return [];
+    return ((data as unknown as ProposalInterestRow[] | null) ?? []).map((r) => ({
+      ...r,
+      variant: r.variant === "A" || r.variant === "B" ? r.variant : null,
+    }));
+  } catch {
+    return [];
+  }
+}
+
+/** What Hoje needs: no phone, email or message. */
+export interface RecentProposalInterest {
+  id: string;
+  proposal_id: string;
+  proposal_title: string | null;
+  contact_name: string | null;
+  company: string | null;
+  created_at: string;
+}
+
+/** Recent submissions are listed on Hoje for this many days. */
+export const HOJE_INTEREST_MAX_AGE_DAYS = 7;
+
+export function hojeInterestsSince(now: Date = new Date()): string {
+  const cutoff = new Date(now);
+  cutoff.setDate(cutoff.getDate() - HOJE_INTEREST_MAX_AGE_DAYS);
+  return cutoff.toISOString();
+}
+
+export async function getRecentProposalInterests(
+  sb: ReturnType<typeof supabaseAdmin>,
+  tenantId: string,
+  sinceIso: string,
+  limit = 8,
+): Promise<{ rows: RecentProposalInterest[]; error: string | null }> {
+  try {
+    const { data, error } = await sb
+      .from("proposal_interests" as "companies")
+      .select("id, proposal_id, contact_name, company, created_at, proposals(title)" as "id")
+      .eq("tenant_id", tenantId)
+      .gte("created_at", sinceIso)
+      .order("created_at", { ascending: false })
+      .limit(limit);
+    if (error) return { rows: [], error: isMissingMigration(error) ? null : error.message };
+    const raw = (data as unknown as Array<{
+      id: string;
+      proposal_id: string;
+      contact_name: string | null;
+      company: string | null;
+      created_at: string;
+      proposals?: { title?: string | null } | Array<{ title?: string | null }> | null;
+    }> | null) ?? [];
+    return {
+      rows: raw.map((r) => {
+        const p = Array.isArray(r.proposals) ? r.proposals[0] : r.proposals;
+        return {
+          id: r.id,
+          proposal_id: r.proposal_id,
+          proposal_title: p?.title ?? null,
+          contact_name: r.contact_name,
+          company: r.company,
+          created_at: r.created_at,
+        };
+      }),
+      error: null,
+    };
+  } catch (e) {
+    return { rows: [], error: String(e) };
+  }
+}

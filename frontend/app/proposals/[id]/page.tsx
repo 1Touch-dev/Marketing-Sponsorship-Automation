@@ -25,7 +25,7 @@ import { EnhanceProposalButton } from "./enhance-proposal-button";
 import { ExecutionBriefPanel } from "@/components/proposals/execution-brief-panel";
 import { ProposalBrandGraphicsWrapper } from "@/components/proposals/proposal-brand-graphics-wrapper";
 import { fetchProposalImagesForLanding } from "@/lib/proposals/fetch-proposal-images";
-import { getProposalAbMetrics, getProposalEngagementStats, getProposalVisitorBreakdown } from "@/lib/proposals/engagement";
+import { getProposalAbMetrics, getProposalEngagementStats, getProposalInterests, getProposalVisitorBreakdown } from "@/lib/proposals/engagement";
 import { metricsWindowFromConfig, parseProposalAbConfig } from "@/lib/proposals/ab-test";
 import { ApprovalRoleGate, SalesRoleGate } from "./role-gates";
 import { SaveVersionButton } from "@/components/proposals/save-version-button";
@@ -89,6 +89,7 @@ export default async function ProposalDetailPage({ params }: { params: { id: str
 
   const engagement = await getProposalEngagementStats(sb, proposal.id);
   const visitorBreakdown = await getProposalVisitorBreakdown(sb, proposal.id);
+  const interests = await getProposalInterests(sb, tenantId, proposal.id);
   const abConfigParsed = parseProposalAbConfig(
     (proposal as { ab_test_config?: unknown }).ab_test_config,
   );
@@ -478,6 +479,54 @@ export default async function ProposalDetailPage({ params }: { params: { id: str
       {/* Admin sidebar */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
         <div className="space-y-6">
+          {/* Sponsor interest-form submissions. Independent of the view count: a lead can arrive
+              even when no view was tracked. */}
+          {interests.length > 0 && (
+            <div id="interest" className="scroll-mt-20">
+              <Card>
+                <CardHeader className="pb-3">
+                  <CardTitle className="flex items-center gap-2 text-base">
+                    Interest requests
+                    <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">{interests.length}</span>
+                  </CardTitle>
+                  <CardDescription>Direct submissions from the public proposal form</CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-3 text-sm">
+                  {interests.map((i) => {
+                    const telHref = i.contact_phone ? `tel:${i.contact_phone.replace(/[^\d+]/g, "")}` : null;
+                    return (
+                      <div key={i.id} className="rounded-md border bg-muted/30 p-3 space-y-1.5">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="font-medium break-words">{i.contact_name || "Unnamed"}</div>
+                            {i.company && <div className="text-xs text-muted-foreground break-words">{i.company}</div>}
+                          </div>
+                          <div className="shrink-0 text-right">
+                            {i.variant && (
+                              <span className="mb-1 inline-block rounded bg-muted px-1.5 py-0.5 text-[10px] font-semibold">Variant {i.variant}</span>
+                            )}
+                            <div className="text-[11px] text-muted-foreground">{formatDate(i.created_at)}</div>
+                          </div>
+                        </div>
+                        <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs">
+                          {i.contact_email && (
+                            <a href={`mailto:${i.contact_email}`} className="text-primary hover:underline break-all">{i.contact_email}</a>
+                          )}
+                          {i.contact_phone && telHref && (
+                            <a href={telHref} className="text-primary hover:underline">{i.contact_phone}</a>
+                          )}
+                        </div>
+                        {i.message && (
+                          <div className="rounded border bg-background px-2 py-1.5 text-xs whitespace-pre-wrap break-words">{i.message}</div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </CardContent>
+              </Card>
+            </div>
+          )}
+
           {/* Phase 5 — engagement analytics (views, time-on-page, scroll depth) */}
           {engagement.view_count > 0 && (
             <Card>
