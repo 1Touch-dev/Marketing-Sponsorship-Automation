@@ -66,6 +66,18 @@ export function replaceTemplateVariables(
   if (!vars.contact_name.trim()) {
     result = result.replace(/Prezado\(a\)\s+,/gi, "Prezado(a),");
   }
+  // Empty proposal_link (unfrozen wording or no share token) must not leave empty anchors or dangling "Confira a proposta:" lines.
+  if (!vars.proposal_link.trim()) {
+    result = result
+      .replace(/<a\b[^>]*\bhref=(["'])\s*\1[^>]*>[\s\S]*?<\/a>/gi, "")
+      .replace(/<p\b[^>]*>\s*[^<>:.!?]{1,100}:\s*<\/p>/gi, "")
+      .replace(/([.!?])\s+[^<>:.!?]{1,60}:\s*(?=<\/p>)/gi, "$1")
+      .replace(/\s+(<\/p>)/gi, "$1")
+      .replace(/(?:^|\n)[ \t]*[^\n<>:.!?]{1,80}:[ \t]*(?=\r?\n|$)/g, "")
+      .replace(/([.!?])[ \t]+[^\n<>:.!?]{1,60}:[ \t]*(?=\r?\n|$)/g, "$1")
+      .replace(/\n{3,}/g, "\n\n")
+      .trim();
+  }
   return result;
 }
 
@@ -163,9 +175,12 @@ export async function generateEmailWithTemplate(args: {
   const filledHtml = replaceTemplateVariables(template.body_html, args.variables);
   const filledText = replaceTemplateVariables(template.body_text ?? "", args.variables);
 
+  const hasLink = Boolean(args.variables.proposal_link.trim());
   const system = [
     "You personalize Coritiba FC sponsorship outreach emails in Brazilian Portuguese.",
-    "You receive a pre-filled HTML email template. Improve warmth and clarity while keeping structure, links, and sender signature.",
+    hasLink
+      ? "You receive a pre-filled HTML email template. Improve warmth and clarity while keeping structure, links, and sender signature."
+      : "You receive a pre-filled HTML email template. Improve warmth and clarity while keeping structure and sender signature. No proposal link is available yet — do NOT include, invent, or reference any URL or 'Ver Proposta' button; invite a reply or short call instead.",
     "Do NOT leave any {{variable}} placeholders. Do NOT use [Nome] or bracket placeholders.",
     "Return valid JSON only.",
   ].join("\n");

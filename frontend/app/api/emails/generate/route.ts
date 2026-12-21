@@ -23,6 +23,8 @@ import { emailOutputSchema, validateAiOutput, type EmailOutput } from "@/lib/ai/
 import { guardColumns } from "@/lib/db/column-guard";
 import { requireCaller } from "@/lib/auth/server-permission";
 import { idempotent } from "@/lib/idempotency";
+import { resolveAppUrl } from "@/lib/url";
+import { loadFrozenRevisions, publicProposalLink, withFrozen } from "@/lib/proposals/frozen";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -47,7 +49,7 @@ async function postHandler(req: Request) {
   const sb = supabaseAdmin();
   const { data: proposal, error: pErr } = await sb
     .from("proposals")
-    .select("id, title, status, content, company_id, share_token, companies(id, company_name, industry, website, country)")
+    .select("id, title, status, approved_revision_id, content, company_id, share_token, companies(id, company_name, industry, website, country)")
     .eq("id", parsed.data.proposal_id)
     .eq("tenant_id", auth.tenantId)
     .single();
@@ -66,11 +68,17 @@ async function postHandler(req: Request) {
     metadata: { proposal_id: proposal.id },
   });
 
-  const content = proposal.content as Record<string, string> | null;
+  const frozenRevisions = await loadFrozenRevisions(sb, auth.tenantId, [
+    proposal as { id: string; approved_revision_id?: string | null },
+  ]);
+  const frozenRevision = frozenRevisions.get(proposal.id);
+  const shownProposal = withFrozen(proposal as Record<string, unknown>, frozenRevision);
+  const effectiveTitle = String((shownProposal as { title?: string }).title ?? proposal.title ?? "");
+  const content = (shownProposal.content ?? proposal.content) as Record<string, string> | null;
   const summary =
     content?.executive_summary ||
     content?.campaign_rationale ||
-    proposal.title;
+    effectiveTitle;
 
   // Do-not-contact and dead addresses are refused before any AI call.
   const standing = await checkRecipient(sb, auth.tenantId, { email: parsed.data.recipient, companyId: (proposal as { company_id?: string | null }).company_id ?? null });
@@ -79,9 +87,11 @@ async function postHandler(req: Request) {
   const { senderName, senderTitle, memberId: signerId } = await resolveDefaultSender(sb, auth.tenantId);
   const companyName = String(company.company_name ?? "");
   const contactName = parsed.data.contact_name?.trim() || "";
-  const proposalLink = proposal.share_token
-    ? `${env.APP_URL ?? process.env.NEXT_PUBLIC_APP_URL ?? ""}/proposals/view/${proposal.share_token}`
-    : `${env.APP_URL ?? ""}/proposals/${proposal.id}`;
+  const proposalLink = publicProposalLink(
+    proposal as { status?: unknown; approved_revision_id?: string | null; share_token?: string | null },
+    frozenRevision,
+    resolveAppUrl(req),
+  );
 
   const templateVars: EmailTemplateVariables = {
     company_name: companyName,
@@ -106,7 +116,7 @@ async function postHandler(req: Request) {
       template: emailTemplate,
       variables: templateVars,
       companyName,
-      proposalTitle: proposal.title,
+      proposalTitle: effectiveTitle,
     });
     if (templated) {
       validated = templated.output;
@@ -121,7 +131,7 @@ async function postHandler(req: Request) {
     const tenant = await resolveClubContext(auth.tenantId);
     const promptArgs = {
       company: company as unknown as Parameters<typeof outreachEmailPrompt>[0]["company"],
-      proposalTitle: proposal.title,
+      proposalTitle: effectiveTitle,
       proposalSummary: summary,
       contactName: parsed.data.contact_name,
       senderName,

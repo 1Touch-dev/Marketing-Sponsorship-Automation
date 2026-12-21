@@ -212,11 +212,27 @@ export default async function ProposalDetailPage({ params }: { params: { id: str
               sponsorReady={sponsorReady}
               needsFreeze={needsFreeze}
             />
-            <Button asChild variant="outline" size="sm">
-              <a href={`/api/proposals/${proposal.id}/export-pdf`}>
+            {sponsorReady ? (
+              <Button asChild variant="outline" size="sm">
+                <a href={`/api/proposals/${proposal.id}/export-pdf`}>
+                  📑 Export Branded PDF
+                </a>
+              </Button>
+            ) : (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled
+                title={
+                  needsFreeze
+                    ? "Freeze the approved wording before exporting the branded PDF."
+                    : "Approve the proposal (with frozen wording) before exporting the branded PDF."
+                }
+              >
                 📑 Export Branded PDF
-              </a>
-            </Button>
+              </Button>
+            )}
             {proposal.status === "approved" && (
               <ConvertToContractButton
                 proposalId={proposal.id}
@@ -563,6 +579,9 @@ export default async function ProposalDetailPage({ params }: { params: { id: str
               <CardContent>
                 <ESignaturePanel
                   contractId={linkedContract.id}
+                  proposalId={proposal.id}
+                  sponsorReady={sponsorReady}
+                  needsFreeze={needsFreeze}
                   initialStatus={(linkedContract.signature_status as "not_sent" | "draft" | "pending" | "completed" | "rejected" | "cancelled") ?? "not_sent"}
                   initialSigningUrl={linkedContract.signing_url ?? null}
                   initialSignedPdfUrl={linkedContract.signed_pdf_url ?? null}

@@ -11,6 +11,7 @@ import { emailOutputSchema, validateAiOutput, type EmailOutput } from "@/lib/ai/
 import { guardColumns } from "@/lib/db/column-guard";
 import { z } from "zod";
 import { requireCaller } from "@/lib/auth/server-permission";
+import { isPublicShareReady, loadFrozenRevisions, stripPublicProposalLinks } from "@/lib/proposals/frozen";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -38,6 +39,8 @@ type EmailRow = {
   gmail_thread_id: string | null;
   proposals: {
     id: string;
+    status?: string | null;
+    approved_revision_id?: string | null;
     companies: {
       id: string;
       company_name: string;
@@ -64,7 +67,7 @@ export async function POST(req: Request) {
   const sb = supabaseAdmin();
   const { data: parentEmail, error: peErr } = await sb
     .from("emails")
-    .select("id, sent_at, created_at, subject, body_text, recipient, sender, proposal_id, thread_id, gmail_thread_id, proposals(id, companies(id, company_name, industry, website, country))")
+    .select("id, sent_at, created_at, subject, body_text, recipient, sender, proposal_id, thread_id, gmail_thread_id, proposals(id, status, approved_revision_id, companies(id, company_name, industry, website, country))")
     .eq("id", parsed.data.email_id)
     .eq("tenant_id", auth.tenantId)
     .single();
@@ -85,13 +88,24 @@ export async function POST(req: Request) {
     metadata: { parent_email_id: typedEmail.id },
   });
 
+  const frozenMap = typedEmail.proposals
+    ? await loadFrozenRevisions(sb, auth.tenantId, [typedEmail.proposals])
+    : new Map();
+  const sponsorReady = typedEmail.proposals
+    ? isPublicShareReady(typedEmail.proposals, frozenMap.get(typedEmail.proposals.id))
+    : false;
+  const previousBody = sponsorReady
+    ? (typedEmail.body_text ?? "")
+    : stripPublicProposalLinks(typedEmail.body_text ?? "");
+
   const tenant = await resolveClubContext(auth.tenantId);
   const { system, user } = followupEmailPrompt({
     company,
     previousSubject: typedEmail.subject,
-    previousBody: typedEmail.body_text ?? "",
+    previousBody,
     daysSinceSent: daysSince,
     tenant,
+    disallowProposalLinks: !sponsorReady,
   });
 
   let validated: EmailOutput | null = null;

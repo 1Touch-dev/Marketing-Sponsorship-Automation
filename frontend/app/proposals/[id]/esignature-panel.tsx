@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toaster";
 import { FileSignature, RefreshCw, ExternalLink, CheckCircle2 } from "lucide-react";
+import { FreezeWordingButton } from "./freeze-wording-button";
 
 type SignatureStatus = "not_sent" | "draft" | "pending" | "completed" | "rejected" | "cancelled";
 
@@ -19,11 +20,17 @@ const STATUS_LABEL: Record<SignatureStatus, string> = {
 
 export function ESignaturePanel({
   contractId,
+  proposalId,
+  sponsorReady = true,
+  needsFreeze = false,
   initialStatus,
   initialSigningUrl,
   initialSignedPdfUrl,
 }: {
   contractId: string;
+  proposalId?: string;
+  sponsorReady?: boolean;
+  needsFreeze?: boolean;
   initialStatus: SignatureStatus;
   initialSigningUrl: string | null;
   initialSignedPdfUrl: string | null;
@@ -80,7 +87,18 @@ export function ESignaturePanel({
           <span className="text-sm font-medium">{STATUS_LABEL[status]}</span>
         </div>
         {status === "not_sent" ? (
-          <Button size="sm" disabled={busy} onClick={sendForSignature}>
+          <Button
+            size="sm"
+            disabled={busy || !sponsorReady}
+            onClick={sendForSignature}
+            title={
+              !sponsorReady
+                ? needsFreeze
+                  ? "Freeze the approved wording before sending for signature."
+                  : "Approve and freeze the proposal wording before sending for signature."
+                : undefined
+            }
+          >
             Enviar para Assinatura
           </Button>
         ) : status !== "completed" ? (
@@ -89,6 +107,24 @@ export function ESignaturePanel({
           </Button>
         ) : null}
       </div>
+
+      {status === "not_sent" && !sponsorReady && (
+        <div className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 space-y-2 text-xs text-amber-900">
+          <p>
+            {needsFreeze
+              ? "Congele o texto aprovado da proposta antes de enviar o contrato para assinatura."
+              : "Aprove a proposta (com texto congelado) antes de enviar o contrato para assinatura."}
+          </p>
+          {needsFreeze && proposalId ? (
+            <FreezeWordingButton
+              proposalId={proposalId}
+              variant="outline"
+              label="Congelar texto aprovado"
+              fallbackText="Peça a um aprovador para congelar o texto."
+            />
+          ) : null}
+        </div>
+      )}
 
       {signingUrl && status === "pending" && (
         <a

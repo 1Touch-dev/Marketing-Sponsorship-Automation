@@ -7,6 +7,7 @@ import { requirePermission } from "@/lib/auth/server-permission";
 import { resolveClubContext } from "@/lib/tenants/club-context";
 import { leaveActiveContractUnits } from "@/lib/inventory/proposal-units";
 import { approveRevision } from "@/lib/proposals/revision-store";
+import { loadFrozenRevisions, publicProposalLink } from "@/lib/proposals/frozen";
 
 export const runtime = "nodejs";
 
@@ -57,7 +58,7 @@ export async function PATCH(req: Request, ctx: { params: { id: string } }) {
     try {
       const { data: proposal } = await sb
         .from("proposals")
-        .select("title, share_token, companies(company_name)")
+        .select("id, status, approved_revision_id, title, share_token, companies(company_name)")
         .eq("id", ctx.params.id)
         .eq("tenant_id", auth.user.tenant_id)
         .single();
@@ -67,7 +68,14 @@ export async function PATCH(req: Request, ctx: { params: { id: string } }) {
           ? (proposal.companies[0] as { company_name: string } | undefined)?.company_name
           : (proposal.companies as { company_name: string } | null)?.company_name) ?? "Unknown";
         const appUrl = process.env.APP_URL ?? "";
-        const shareToken = proposal.share_token as string | null;
+        const frozenMap = await loadFrozenRevisions(sb, auth.user.tenant_id, [
+          proposal as { id: string; approved_revision_id?: string | null },
+        ]);
+        const proposalUrl = publicProposalLink(
+          proposal as { status?: unknown; approved_revision_id?: string | null; share_token?: string | null },
+          frozenMap.get(proposal.id),
+          appUrl,
+        );
         const tenant = await resolveClubContext(auth.user.tenant_id);
         const clubName = tenant.club_facts.short_name ?? tenant.club_facts.club_name;
         // by stored ID: the deal this proposal already has is updated, and a new one is created only if it has none
@@ -75,7 +83,7 @@ export async function PATCH(req: Request, ctx: { params: { id: string } }) {
           void pushDeal(pushContext(sb, auth.user.tenant_id, person(auth.user.email), "proposal_status", ctx.params.id), ctx.params.id, {
             status: "sent",
             title: `${companyName} × ${clubName} — ${proposal.title}`,
-            proposalUrl: shareToken ? `${appUrl}/proposals/view/${shareToken}` : undefined,
+            proposalUrl: proposalUrl || undefined,
           }).catch(() => {});
         }
       }

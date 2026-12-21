@@ -20,6 +20,7 @@ import {
   type EmailSendRow,
 } from "@/lib/mail/send-approved";
 import { isDeliveredEmailStatus } from "@/lib/emails/status";
+import { checkEmailPublicProposalLinks } from "@/lib/proposals/frozen";
 
 export const runtime = "nodejs";
 export const maxDuration = 30;
@@ -170,6 +171,14 @@ async function postHandler(req: Request, ctx: { params: { id: string } }) {
           hint: "Common fixes: select a sender profile, or ensure the proposal has a linked company with a contact name.",
         },
         { status: 400 },
+      );
+    }
+
+    const linkGate = await checkEmailPublicProposalLinks(sb, auth.user.tenant_id, email);
+    if (!linkGate.ok) {
+      return NextResponse.json(
+        { error: linkGate.error, code: linkGate.code },
+        { status: linkGate.status },
       );
     }
 

@@ -8,6 +8,7 @@ import { gateCookieName, signGateToken } from "@/lib/proposals/access-gate";
 import { randomBytes } from "crypto";
 import { applySignerEvent } from "@/lib/contracts/signers-store";
 import { userActor } from "@/lib/identity/actor";
+import { frozenGateFailure, loadFrozenRevisions, withFrozen } from "@/lib/proposals/frozen";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -61,11 +62,24 @@ export async function POST(req: Request, ctx: { params: { id: string } }) {
 
   const { data: proposal } = await sb
     .from("proposals")
-    .select("id, title, share_token, access_gate_enabled")
+    .select("id, title, status, approved_revision_id, share_token, access_gate_enabled")
     .eq("id", contract.proposal_id)
     .eq("tenant_id", auth.user.tenant_id)
     .maybeSingle();
   if (!proposal) return NextResponse.json({ error: "Linked proposal not found" }, { status: 404 });
+
+  const frozenRevisions = await loadFrozenRevisions(sb, auth.user.tenant_id, [
+    proposal as { id: string; approved_revision_id?: string | null },
+  ]);
+  const frozen = frozenRevisions.get(proposal.id);
+  const gateErr = frozenGateFailure(
+    proposal as { status?: unknown; approved_revision_id?: string | null },
+    frozen,
+    "sending the contract for signature",
+  );
+  if (gateErr) {
+    return NextResponse.json(gateErr, { status: 409 });
+  }
 
   let shareToken = proposal.share_token;
   if (!shareToken) {
@@ -83,9 +97,12 @@ export async function POST(req: Request, ctx: { params: { id: string } }) {
   try {
     const pdf = await renderUrlToPdf(internalUrl, { cookies });
 
+    const effectiveProposalTitle = String(
+      (withFrozen(proposal as Record<string, unknown>, frozen) as { title?: string }).title || proposal.title,
+    );
     const { envelopeId, signingUrl } = await sendForSignature({
-      title: contract.title || proposal.title,
-      pdfFileName: `${(contract.title || proposal.title).replace(/[^a-z0-9]+/gi, "-").slice(0, 80)}.pdf`,
+      title: contract.title || effectiveProposalTitle,
+      pdfFileName: `${(contract.title || effectiveProposalTitle).replace(/[^a-z0-9]+/gi, "-").slice(0, 80)}.pdf`,
       pdfBuffer: pdf,
       signerEmail: contact.email,
       signerName: contact.full_name || contact.email,
