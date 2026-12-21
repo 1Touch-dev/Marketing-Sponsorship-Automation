@@ -37,12 +37,22 @@ export async function loadMetrics(sb: Sb, tenantId: string): Promise<MetricsSnap
       .in("status", ["sent", "opened"])
       .not("metadata->>provider_message_id", "is", null);
 
-  const [proposalsRes, contractsRes, awaitingEmails, markedSent, sentThisMonth, opened, clicked, packagesRes] = await Promise.all([
+  // Legacy / CRM mark-sent without SES (no provider_message_id).
+  const crmOnlyMarked = () =>
+    sb
+      .from("emails")
+      .select("id", { count: "exact", head: true })
+      .eq("tenant_id", tenantId)
+      .in("status", ["sent", "opened"])
+      .is("metadata->>provider_message_id", null);
+
+  const [proposalsRes, contractsRes, awaitingEmails, markedSent, sentThisMonth, crmOnlySent, opened, clicked, packagesRes] = await Promise.all([
     sb.from("proposals").select("id, status").eq("tenant_id", tenantId),
     sb.from("contracts").select("id, proposal_id, status, total_value_brl").eq("tenant_id", tenantId),
     count(sb.from("emails").select("id", { count: "exact", head: true }).eq("tenant_id", tenantId).eq("status", "pending_approval")),
     count(sent()),
     count(sent().gte("sent_at", monthStart.toISOString())),
+    count(crmOnlyMarked()),
     count(sent().not("opened_at", "is", null)),
     count(sent().not("clicked_at", "is", null)),
     sb.from("proposal_packages").select("proposal_id, price_brl, proposals!inner(status)").eq("tenant_id", tenantId).in("proposals.status", OPEN_PIPELINE_STATUSES),
@@ -120,10 +130,13 @@ export async function loadMetrics(sb: Sb, tenantId: string): Promise<MetricsSnap
     add(metric("savings_realized_brl", "brl", null, { caveats: why }));
   }
 
-  // ── Emails: count only SES-accepted sends (provider_message_id), not pre-SES CRM mark-sent
+  // ── Emails: SES-accepted vs CRM-only mark-sent, counted separately
   const sesCaveat = "Counted only when SES accepted the message (provider_message_id present).";
   add(counted("emails_marked_sent", markedSent, { caveats: [sesCaveat] }));
   add(counted("emails_marked_sent_this_month", sentThisMonth, { caveats: [sesCaveat] }));
+  add(counted("emails_crm_only_marked_sent", crmOnlySent, {
+    caveats: ["Status sent/opened with no provider_message_id — not emailed via SES."],
+  }));
   add(counted("emails_opened", opened));
   add(counted("emails_clicked", clicked));
   const openRate = markedSent.n !== null && opened.n !== null ? percent(opened.n, markedSent.n) : null;

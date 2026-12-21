@@ -8,6 +8,7 @@ import { useToast } from "@/components/ui/toaster";
 import { CheckCircle2, ExternalLink, Send, FlaskConical, AlertTriangle, X, MessageSquareText } from "lucide-react";
 import type { EmailRow } from "@/types/database";
 import { isReservedRecipientDomain } from "@/lib/email/reserved-recipient";
+import { isDeliveredEmailStatus } from "@/lib/emails/status";
 
 // Patterns that indicate unresolved template placeholders
 const PLACEHOLDER_PATTERNS = [
@@ -42,7 +43,7 @@ export function EmailActions({ email }: { email: EmailRow }) {
   const [showTestDialog, setShowTestDialog] = useState(false);
   const [testEmail, setTestEmail] = useState("");
 
-  const isSent = email.status === "sent";
+  const isSent = isDeliveredEmailStatus(email.status);
   const isApproved = email.status === "approved";
   const reservedRecipient = isReservedRecipientDomain(email.recipient ?? "");
 
@@ -121,13 +122,13 @@ export function EmailActions({ email }: { email: EmailRow }) {
       if (j.pipedrive_warning) {
         toast({
           variant: mode === "send" ? "success" : "destructive",
-          title: mode === "send" ? "Email sent via Amazon SES" : "Pipedrive warning",
+          title: mode === "send" ? "Email sent" : "Pipedrive warning",
           description: j.pipedrive_warning,
         });
       } else {
         toast({
           variant: "success",
-          title: mode === "send" ? "Email sent via Amazon SES" : "Email approved & logged to Pipedrive",
+          title: mode === "send" ? "Email sent" : "Email approved & logged to Pipedrive",
         });
       }
       router.refresh();

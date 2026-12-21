@@ -19,6 +19,8 @@ import {
   sendApprovedResultToResponse,
   type EmailSendRow,
 } from "@/lib/mail/send-approved";
+import { isDeliveredEmailStatus } from "@/lib/emails/status";
+import { checkEmailPublicProposalLinks } from "@/lib/proposals/frozen";
 
 export const runtime = "nodejs";
 export const maxDuration = 30;
@@ -152,7 +154,7 @@ async function postHandler(req: Request, ctx: { params: { id: string } }) {
     return NextResponse.json({ error: reserved.message, code: reserved.code }, { status: 409 });
   }
 
-  if (email.status === "sent") {
+  if (isDeliveredEmailStatus(email.status)) {
     return NextResponse.json({ error: "Email already sent" }, { status: 409 });
   }
 
@@ -169,6 +171,14 @@ async function postHandler(req: Request, ctx: { params: { id: string } }) {
           hint: "Common fixes: select a sender profile, or ensure the proposal has a linked company with a contact name.",
         },
         { status: 400 },
+      );
+    }
+
+    const linkGate = await checkEmailPublicProposalLinks(sb, auth.user.tenant_id, email);
+    if (!linkGate.ok) {
+      return NextResponse.json(
+        { error: linkGate.error, code: linkGate.code },
+        { status: linkGate.status },
       );
     }
 

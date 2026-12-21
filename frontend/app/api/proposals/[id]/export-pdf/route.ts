@@ -6,6 +6,7 @@ import { renderUrlToPdf } from "@/lib/proposals/pdf-export";
 import { randomBytes } from "crypto";
 import { gateCookieName, signGateToken } from "@/lib/proposals/access-gate";
 import { userActor } from "@/lib/identity/actor";
+import { frozenGateFailure, loadFrozenRevisions, withFrozen } from "@/lib/proposals/frozen";
 
 export const runtime = "nodejs";
 export const maxDuration = 30;
@@ -25,12 +26,25 @@ export async function GET(req: Request, ctx: { params: { id: string } }) {
   const sb = supabaseAdmin();
   const { data: proposal } = await sb
     .from("proposals")
-    .select("id, title, share_token, access_gate_enabled")
+    .select("id, title, status, approved_revision_id, share_token, access_gate_enabled")
     .eq("id", ctx.params.id)
     .eq("tenant_id", auth.user.tenant_id)
     .maybeSingle();
 
   if (!proposal) return NextResponse.json({ error: "Proposal not found" }, { status: 404 });
+
+  const frozenRevisions = await loadFrozenRevisions(sb, auth.user.tenant_id, [
+    proposal as { id: string; approved_revision_id?: string | null },
+  ]);
+  const frozen = frozenRevisions.get(proposal.id);
+  const gateErr = frozenGateFailure(
+    proposal as { status?: unknown; approved_revision_id?: string | null },
+    frozen,
+    "exporting the branded PDF",
+  );
+  if (gateErr) {
+    return NextResponse.json(gateErr, { status: 409 });
+  }
 
   let shareToken = (proposal as { share_token?: string | null }).share_token;
   if (!shareToken) {
@@ -65,7 +79,10 @@ export async function GET(req: Request, ctx: { params: { id: string } }) {
       action: "proposal.pdf_exported",
     });
 
-    const filename = `${proposal.title.replace(/[^a-z0-9]+/gi, "-").slice(0, 80)}.pdf`;
+    const effectiveTitle = String(
+      (withFrozen(proposal as Record<string, unknown>, frozen) as { title?: string }).title || proposal.title,
+    );
+    const filename = `${effectiveTitle.replace(/[^a-z0-9]+/gi, "-").slice(0, 80)}.pdf`;
     return new NextResponse(pdf as unknown as BodyInit, {
       headers: {
         "content-type": "application/pdf",

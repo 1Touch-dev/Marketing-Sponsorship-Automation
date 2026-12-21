@@ -1,5 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import {
   dedupeKey,
   extractReferencedMessageIds,
@@ -737,6 +739,50 @@ test("remove me opt-out records suppression on hard match", async () => {
     assert.equal(sb.state.suppressions.length, 1);
     assert.equal(sb.state.suppressions[0].email, "other@empresa.com");
     assert.equal(sb.state.suppressions[0].reason_code, "asked_to_stop");
+  } finally {
+    undo();
+  }
+});
+
+test("a reply that only quotes our unsubscribe footer records no suppression and is still classified", async () => {
+  const undo = env({
+    MS_GRAPH_TENANT_ID: "t",
+    MS_GRAPH_CLIENT_ID: "c",
+    MS_GRAPH_CLIENT_SECRET: "s",
+  });
+  resetGraphTokenCacheForTests();
+  try {
+    const sb = makeFakeSb({
+      outbound: outboundSeed(),
+      events: [
+        {
+          tenant_id: T,
+          event_type: "provider_accepted",
+          provider_receipt_id: BARE,
+          email_id: OUTBOUND_ID,
+          occurred_at: new Date().toISOString(),
+        },
+      ],
+    });
+
+    const body = readFileSync(path.join(__dirname, "fixtures/gmail-reply-with-footer.txt"), "utf8");
+    const fetchFn = graphFetchFactory([
+      {
+        value: [hardReplyMsg({ body: { contentType: "text", content: body } })],
+        delta: "https://graph.microsoft.com/delta?$deltatoken=1",
+      },
+    ]);
+
+    const classified: string[] = [];
+    const classifyReply = async (a: { subject: string; bodyText: string }) => {
+      classified.push(a.bodyText);
+      return stubClassify();
+    };
+    const c = await syncMailboxReplies(sb, T, syncOpts(fetchFn as any, { classifyReply }));
+    assert.equal(c.hard_matched, 1);
+    assert.equal(c.inserted, 1);
+    assert.equal(sb.state.suppressions.length, 0);
+    assert.equal(classified.length, 1);
   } finally {
     undo();
   }

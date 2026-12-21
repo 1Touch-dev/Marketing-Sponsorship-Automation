@@ -1,3 +1,5 @@
+import { SPONSOR_VISIBLE_PROPOSAL_STATUSES, sponsorMayRead } from "../portal/safe-view";
+
 type Sb = any;
 type Rec = Record<string, unknown>;
 
@@ -15,8 +17,9 @@ type Rec = Record<string, unknown>;
  * page show only `UNFROZEN_SPONSOR_NOTICE`. They do not render the live offer. Staff freeze the current wording with
  * `POST /api/proposals/freeze-approved`.
  */
+/** Kept for portal/public consumers; same meaning as ProposalNotReady reason=not_frozen. */
 export const UNFROZEN_SPONSOR_NOTICE =
-  "The approved version has not been recorded, and the text on file is the current text.";
+  "The approved wording has not been frozen yet, so this landing page is not ready to share. No offer content is shown.";
 export interface FrozenRevision {
   id: string;
   proposal_id: string;
@@ -68,3 +71,181 @@ export function withFrozen<T extends Rec>(row: T, frozen: FrozenRevision | undef
  * live text.
  */
 export const approvalIsBroken = (row: { approved_revision_id?: string | null }, frozen: FrozenRevision | undefined): boolean => !!row.approved_revision_id && !frozen;
+
+/**
+ * True only when the public /proposals/view/[token] page can actually show the offer to a sponsor:
+ * the proposal is in a sponsor-readable state AND has a valid frozen revision.
+ */
+export function isPublicShareReady(
+  row: { status?: unknown; approved_revision_id?: string | null },
+  frozen: FrozenRevision | undefined,
+): boolean {
+  return sponsorMayRead(row) && !approvalIsBroken(row, frozen) && Boolean(frozen);
+}
+
+/**
+ * True when a proposal is already in an approved/sent/active_contract state but has no frozen
+ * revision yet (for example approved before revisions existed), so staff must freeze its wording
+ * before sharing a public link or WhatsApp message.
+ */
+export function needsBaselineFreeze(
+  row: { status?: unknown; approved_revision_id?: string | null },
+  frozen: FrozenRevision | undefined,
+): boolean {
+  const hasRevId = typeof row.approved_revision_id === "string" && row.approved_revision_id.length > 0;
+  return (
+    (SPONSOR_VISIBLE_PROPOSAL_STATUSES as readonly string[]).includes(String(row.status)) &&
+    !hasRevId &&
+    !frozen
+  );
+}
+
+/**
+ * Returns the public `/proposals/view/<token>` URL only when the proposal is share-ready
+ * (approved + frozen wording) AND has a non-empty `share_token` and `appUrl`.
+ * Never falls back to the staff-only `/proposals/<id>` route and never emits an unfrozen link.
+ */
+export function publicProposalLink(
+  row: { status?: unknown; approved_revision_id?: string | null; share_token?: string | null },
+  frozen: FrozenRevision | undefined,
+  appUrl: string | null | undefined,
+): string {
+  if (!isPublicShareReady(row, frozen)) return "";
+  const token = typeof row.share_token === "string" ? row.share_token.trim() : "";
+  if (!token) return "";
+  const base = (appUrl ?? "").trim().replace(/\/$/, "");
+  if (!base) return "";
+  return `${base}/proposals/view/${token}`;
+}
+
+export type FrozenGateFailure = {
+  code: "wording_not_frozen" | "proposal_not_ready";
+  error: string;
+};
+
+/**
+ * Null when `isPublicShareReady(row, frozen)` is true; otherwise a 409-ready code and message
+ * explaining whether staff need to freeze baseline wording or approve the proposal first.
+ */
+export function frozenGateFailure(
+  row: { status?: unknown; approved_revision_id?: string | null },
+  frozen: FrozenRevision | undefined,
+  actionLabel: string,
+): FrozenGateFailure | null {
+  if (isPublicShareReady(row, frozen)) return null;
+  if (needsBaselineFreeze(row, frozen)) {
+    return {
+      code: "wording_not_frozen",
+      error: `Freeze the approved wording before ${actionLabel}.`,
+    };
+  }
+  if (approvalIsBroken(row, frozen)) {
+    return {
+      code: "proposal_not_ready",
+      error: `The approved revision for this proposal could not be loaded; re-approve and freeze the wording before ${actionLabel}.`,
+    };
+  }
+  return {
+    code: "proposal_not_ready",
+    error: `Approve the proposal (with frozen wording) before ${actionLabel}.`,
+  };
+}
+
+const RAW_VIEW_TOKEN_RE = /\/proposals\/view\/([A-Za-z0-9_-]+)/g;
+const ENCODED_VIEW_TOKEN_RE = /%2Fproposals%2Fview%2F([A-Za-z0-9_-]+)/gi;
+
+/**
+ * Extracts every `/proposals/view/<token>` share token from raw or click-wrapped email text/HTML.
+ */
+export function extractPublicProposalTokens(text: string | null | undefined): string[] {
+  if (!text) return [];
+  const seen = new Set<string>();
+  let m: RegExpExecArray | null;
+  RAW_VIEW_TOKEN_RE.lastIndex = 0;
+  while ((m = RAW_VIEW_TOKEN_RE.exec(text)) !== null) {
+    if (m[1]) seen.add(m[1]);
+  }
+  ENCODED_VIEW_TOKEN_RE.lastIndex = 0;
+  while ((m = ENCODED_VIEW_TOKEN_RE.exec(text)) !== null) {
+    if (m[1]) seen.add(m[1]);
+  }
+  return Array.from(seen);
+}
+
+/**
+ * Removes `/proposals/view/<token>` URLs (and click-wrapped equivalents) from prior email text
+ * before feeding it as context into follow-up generation when a proposal's wording is not frozen.
+ */
+export function stripPublicProposalLinks(text: string): string {
+  if (!text) return text;
+  return text
+    .replace(/<https?:\/\/[^\s<>]*(?:\/proposals\/view\/|%2Fproposals%2Fview%2F)[A-Za-z0-9_-]+[^\s<>]*>/gi, "")
+    .replace(/https?:\/\/\S*(?:\/proposals\/view\/|%2Fproposals%2Fview%2F)[A-Za-z0-9_-]+\S*/gi, "")
+    .replace(/[ \t]+\n/g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
+/**
+ * Verifies that any `/proposals/view/<token>` link present in an email body belongs to a proposal
+ * in this tenant whose wording is currently frozen (`isPublicShareReady`). Performs zero DB queries
+ * when the email contains no public proposal link.
+ */
+export async function checkEmailPublicProposalLinks(
+  sb: Sb,
+  tenantId: string,
+  email: {
+    proposal_id?: string | null;
+    subject?: string | null;
+    body_html?: string | null;
+    body_text?: string | null;
+  },
+): Promise<{ ok: true } | { ok: false; status: 409; code: "proposal_link_not_frozen"; error: string }> {
+  const combined = `${email.subject ?? ""}\n${email.body_html ?? ""}\n${email.body_text ?? ""}`;
+  const tokens = extractPublicProposalTokens(combined);
+  if (tokens.length === 0) return { ok: true };
+
+  const { data, error } = await sb
+    .from("proposals")
+    .select("id, status, approved_revision_id, share_token")
+    .eq("tenant_id", tenantId)
+    .in("share_token", tokens);
+
+  if (error || !Array.isArray(data)) {
+    return {
+      ok: false,
+      status: 409,
+      code: "proposal_link_not_frozen",
+      error:
+        "This email includes a public proposal link whose approved wording could not be verified as frozen. Freeze the proposal wording or remove the link before approving or sending.",
+    };
+  }
+
+  const rows = data as Array<{
+    id: string;
+    status?: string | null;
+    approved_revision_id?: string | null;
+    share_token?: string | null;
+  }>;
+  const frozenMap = await loadFrozenRevisions(sb, tenantId, rows);
+  const byToken = new Map<string, (typeof rows)[number]>();
+  for (const r of rows) {
+    if (typeof r.share_token === "string" && r.share_token) byToken.set(r.share_token, r);
+  }
+
+  for (const tok of tokens) {
+    const row = byToken.get(tok);
+    if (!row || !isPublicShareReady(row, frozenMap.get(row.id))) {
+      return {
+        ok: false,
+        status: 409,
+        code: "proposal_link_not_frozen",
+        error:
+          "This email includes a public proposal link whose approved wording is not frozen yet. Freeze the proposal wording or remove the link before approving or sending.",
+      };
+    }
+  }
+
+  return { ok: true };
+}
+

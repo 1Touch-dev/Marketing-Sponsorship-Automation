@@ -7,6 +7,7 @@ import {
   hasUnresolvedVariables,
 } from "@/lib/email/placeholders";
 import type { EmailTemplate } from "@/types/database";
+import { LGPD_UNSUBSCRIBE_LINK_TEXT, UNSUBSCRIBE_PATH } from "@/lib/mail/footer-text";
 
 export { hasUnresolvedVariables, emailHasUnresolved };
 
@@ -64,6 +65,18 @@ export function replaceTemplateVariables(
   // Empty contact_name leaves "Prezado(a) ," — fix only that greeting, not CSS/HTML elsewhere.
   if (!vars.contact_name.trim()) {
     result = result.replace(/Prezado\(a\)\s+,/gi, "Prezado(a),");
+  }
+  // Empty proposal_link (unfrozen wording or no share token) must not leave empty anchors or dangling "Confira a proposta:" lines.
+  if (!vars.proposal_link.trim()) {
+    result = result
+      .replace(/<a\b[^>]*\bhref=(["'])\s*\1[^>]*>[\s\S]*?<\/a>/gi, "")
+      .replace(/<p\b[^>]*>\s*[^<>:.!?]{1,100}:\s*<\/p>/gi, "")
+      .replace(/([.!?])\s+[^<>:.!?]{1,60}:\s*(?=<\/p>)/gi, "$1")
+      .replace(/\s+(<\/p>)/gi, "$1")
+      .replace(/(?:^|\n)[ \t]*[^\n<>:.!?]{1,80}:[ \t]*(?=\r?\n|$)/g, "")
+      .replace(/([.!?])[ \t]+[^\n<>:.!?]{1,60}:[ \t]*(?=\r?\n|$)/g, "$1")
+      .replace(/\n{3,}/g, "\n\n")
+      .trim();
   }
   return result;
 }
@@ -162,9 +175,12 @@ export async function generateEmailWithTemplate(args: {
   const filledHtml = replaceTemplateVariables(template.body_html, args.variables);
   const filledText = replaceTemplateVariables(template.body_text ?? "", args.variables);
 
+  const hasLink = Boolean(args.variables.proposal_link.trim());
   const system = [
     "You personalize Coritiba FC sponsorship outreach emails in Brazilian Portuguese.",
-    "You receive a pre-filled HTML email template. Improve warmth and clarity while keeping structure, links, and sender signature.",
+    hasLink
+      ? "You receive a pre-filled HTML email template. Improve warmth and clarity while keeping structure, links, and sender signature."
+      : "You receive a pre-filled HTML email template. Improve warmth and clarity while keeping structure and sender signature. No proposal link is available yet — do NOT include, invent, or reference any URL or 'Ver Proposta' button; invite a reply or short call instead.",
     "Do NOT leave any {{variable}} placeholders. Do NOT use [Nome] or bracket placeholders.",
     "Return valid JSON only.",
   ].join("\n");
@@ -255,7 +271,7 @@ export function wrapLinksForTracking(html: string, emailId: string, appUrl: stri
   return html.replace(
     /href="(https?:\/\/[^"]+)"/g,
     (match, url: string) => {
-      if (url.includes("/api/emails/") || url.includes("/api/newsletter/unsubscribe")) return match;
+      if (url.includes("/api/emails/") || url.includes(UNSUBSCRIBE_PATH)) return match;
       return `href="${appUrl}/api/emails/${emailId}/click?url=${encodeURIComponent(url)}"`;
     }
   );
@@ -304,12 +320,12 @@ function injectProposalLinkTextIfMissing(text: string, proposalLink: string): st
  */
 export function injectNewsletterFooter(html: string, recipientEmail: string, appUrl: string, unsubscribeUrl?: string): string {
   // A signed link for this one recipient when the caller has one; the old unsigned link only for callers that do not.
-  const unsub = unsubscribeUrl ?? `${appUrl}/api/newsletter/unsubscribe?email=${encodeURIComponent(recipientEmail)}`;
+  const unsub = unsubscribeUrl ?? `${appUrl}${UNSUBSCRIBE_PATH}?email=${encodeURIComponent(recipientEmail)}`;
   const footer = `
 <div style="margin-top:32px;padding-top:16px;border-top:1px solid #e5e7eb;text-align:center;font-size:11px;color:#9ca3af;line-height:1.6">
   <p>Coritiba FC · Departamento Comercial · Rua Campo Comprido, 669 · Curitiba/PR</p>
   <p>Você está recebendo esta mensagem porque seu contato consta na lista de relacionamento comercial do Coritiba FC.</p>
-  <p><a href="${unsub}" style="color:#6b7280">Descadastrar-se desta lista</a></p>
+  <p><a href="${unsub}" style="color:#6b7280">${LGPD_UNSUBSCRIBE_LINK_TEXT}</a></p>
 </div>`;
   if (html.includes("</body>")) return html.replace("</body>", `${footer}</body>`);
   return html + footer;

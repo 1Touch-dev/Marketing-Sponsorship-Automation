@@ -5,6 +5,7 @@ import { resolveAppUrl } from "@/lib/url";
 import { randomBytes } from "crypto";
 import { requirePermission } from "@/lib/auth/server-permission";
 import { userActor } from "@/lib/identity/actor";
+import { frozenGateFailure, loadFrozenRevisions } from "@/lib/proposals/frozen";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -23,12 +24,24 @@ export async function POST(req: Request, ctx: { params: { id: string } }) {
   const sb = supabaseAdmin();
   const { data: proposal } = await sb
     .from("proposals")
-    .select("id, title, share_token, status")
+    .select("id, title, share_token, status, approved_revision_id")
     .eq("id", ctx.params.id)
     .eq("tenant_id", auth.user.tenant_id)
     .maybeSingle();
 
   if (!proposal) return NextResponse.json({ error: "Proposal not found" }, { status: 404 });
+
+  const frozenRevisions = await loadFrozenRevisions(sb, auth.user.tenant_id, [
+    proposal as { id: string; approved_revision_id?: string | null },
+  ]);
+  const gateErr = frozenGateFailure(
+    proposal as { status?: unknown; approved_revision_id?: string | null },
+    frozenRevisions.get(proposal.id),
+    "creating or sharing a public link",
+  );
+  if (gateErr) {
+    return NextResponse.json(gateErr, { status: 409 });
+  }
 
   type ProposalWithShare = typeof proposal & { share_token?: string | null };
   const p = proposal as ProposalWithShare;

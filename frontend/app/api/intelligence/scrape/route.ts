@@ -177,9 +177,11 @@ export async function POST(req: Request) {
 // ── Playwright scraper ────────────────────────────────────────────────────────
 async function checkPlaywright(): Promise<boolean> {
   try {
-    // Dynamic import to avoid build-time errors if not installed
-    await import("playwright");
-    return true;
+    // Binary must exist — npm package alone is not enough for launch
+    const { chromium } = await import("playwright");
+    const { existsSync } = await import("fs");
+    const executablePath = chromium.executablePath();
+    return Boolean(executablePath && existsSync(executablePath));
   } catch {
     return false;
   }
@@ -465,13 +467,16 @@ Identify 5-8 DIRECT COMPETITOR companies (NOT football clubs). Return JSON only:
 function buildEnrichmentPrompt(company: Record<string, unknown>, domain: string, scraped: ScrapedData, tenant: ClubContextInput): string {
   const clubName = tenant.club_facts.short_name ?? tenant.club_facts.club_name;
   const rivalsList = tenant.club_facts.rival_clubs?.map((r) => r.split(" —")[0]).join(", ") ?? "any competitor club";
+  const website = String(company.website ?? "").trim();
+  const thinScrape = !scraped.title && !scraped.metaDescription && !scraped.heroText;
   return `You are ${clubName}'s commercial intelligence analyst. CRITICAL: NEVER mention ${rivalsList}.
 
 Company: ${String(company.company_name ?? "")}
+Website: ${website || "Not listed on CRM row"}
 Domain: ${domain}
-Title: ${scraped.title}
-Description: ${scraped.metaDescription}
-Hero: ${scraped.heroText}
+Title: ${scraped.title || "(empty — thin scrape)"}
+Description: ${scraped.metaDescription || "(empty — thin scrape)"}
+Hero: ${scraped.heroText || "(empty — thin scrape)"}
 Navigation: ${scraped.navigationItems.join(", ")}
 CTAs: ${scraped.ctaTexts.join(", ")}
 Sponsorship mentions: ${scraped.sponsorshipMentions.join(", ")}
@@ -479,6 +484,10 @@ Campaign mentions: ${scraped.campaignMentions.join(", ")}
 Tech stack: ${scraped.techSignals.join(", ")}
 Social: ${scraped.socialLinks.join(", ")}
 Keywords: ${scraped.keywords.slice(0, 12).join(", ")}
+
+Rules for website language:
+- A Domain or Website value means the company HAS a web presence. Never say the website is empty, missing, or not provided when Domain/Website is set.
+${thinScrape ? "- Scrape content (Title/Hero/Description) is thin; say the page returned little text, not that the website field is empty." : ""}
 
 Return JSON ONLY:
 {

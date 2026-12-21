@@ -54,7 +54,7 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
       detail: { via: "tracked_link", url: targetUrl },
     });
 
-    void sb
+    await sb
       .from("emails")
       .update({ clicked_at: new Date().toISOString() })
       .eq("id", params.id)

@@ -3,13 +3,15 @@
  * This file is NOT imported at build time; only called via dynamic import.
  */
 
+import { existsSync } from "fs";
 import { logger } from "@/lib/monitoring/logger";
 import type { WebContent } from "@/lib/intelligence/website-crawler";
 
 export async function checkPlaywright(): Promise<boolean> {
   try {
-    await import("playwright");
-    return true;
+    const { chromium } = await import("playwright");
+    const executablePath = chromium.executablePath();
+    return Boolean(executablePath && existsSync(executablePath));
   } catch {
     return false;
   }

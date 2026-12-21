@@ -12,6 +12,7 @@ import { pushContext, person } from "@/lib/pipedrive/context";
 import { loadDelivery, recordMessageEventSafe } from "@/lib/messaging/store";
 import type { Actor } from "@/lib/identity/actor";
 import { reservedRecipientBlock } from "@/lib/email/reserved-recipient";
+import { isDeliveredEmailStatus } from "@/lib/emails/status";
 import {
   isUncertainSesFailure,
   OutreachMailNotConfiguredError,
@@ -20,6 +21,7 @@ import {
 import { MailError } from "@/lib/mail/ses";
 import { logger } from "@/lib/monitoring/logger";
 import { resolveClubContext } from "@/lib/tenants/club-context";
+import { checkEmailPublicProposalLinks } from "@/lib/proposals/frozen";
 
 type Sb = ReturnType<typeof import("@/lib/supabase/server").supabaseAdmin>;
 
@@ -93,7 +95,7 @@ export async function sendApprovedEmail(input: SendApprovedInput): Promise<SendA
     return { ok: false, status: 409, error: reserved.message, code: reserved.code };
   }
 
-  if (email.status === "sent") {
+  if (isDeliveredEmailStatus(email.status)) {
     return { ok: false, status: 409, error: "Email already sent" };
   }
 
@@ -158,6 +160,16 @@ export async function sendApprovedEmail(input: SendApprovedInput): Promise<SendA
       error: "Email contains unresolved placeholders. Please fix before sending.",
       placeholders: unresolvedPlaceholders,
       hint: "Common fixes: select a sender profile, or ensure the proposal has a linked company with a contact name.",
+    };
+  }
+
+  const linkGate = await checkEmailPublicProposalLinks(sb, tenantId, email);
+  if (!linkGate.ok) {
+    return {
+      ok: false,
+      status: linkGate.status,
+      error: linkGate.error,
+      code: linkGate.code,
     };
   }
 

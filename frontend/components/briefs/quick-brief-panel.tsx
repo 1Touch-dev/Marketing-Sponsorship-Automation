@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { validateBrief } from "@/lib/briefs/model";
+import { briefPeriodWarning, validateBrief } from "@/lib/briefs/model";
 import { cn, formatDateOnly } from "@/lib/utils";
 
 export type GenerateAttempt =
@@ -61,6 +61,7 @@ function BriefFields({
   setNextActionDue: (v: string) => void;
 }) {
   const labelClass = "text-xs space-y-1 block";
+  const periodWarning = briefPeriodWarning({ period_start: periodStart, period_end: periodEnd });
   return (
     <div className={cn("grid gap-3", stacked ? "grid-cols-1" : "grid-cols-1 sm:grid-cols-2")}>
       <label className={cn(labelClass, stacked ? "" : "sm:col-span-2")}>
@@ -96,6 +97,11 @@ function BriefFields({
           disabled={busy}
         />
       </label>
+      {periodWarning && (
+        <p className={cn("text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-md px-3 py-2", stacked ? "" : "sm:col-span-2")}>
+          {periodWarning}
+        </p>
+      )}
       <label className={labelClass}>
         Point of contact
         <Input

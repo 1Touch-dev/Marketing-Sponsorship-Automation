@@ -7,10 +7,10 @@ import { portalDelivery, portalProposals, portalRecaps } from "@/lib/portal/data
 import { getTenantById } from "@/lib/tenants/current";
 import { CORITIBA_TENANT_ID } from "@/lib/tenants/types";
 import type { ProposalContent } from "@/types/database";
-import { UNFROZEN_SPONSOR_NOTICE } from "@/lib/proposals/frozen";
 import { ExternalLink } from "lucide-react";
 import { PortalShell } from "./portal-shell";
 import { PortalDeliveryList, type PortalDeliveryItem } from "./portal-delivery";
+import { NOT_FROZEN_SPONSOR_NOTICE } from "@/components/proposals/proposal-not-ready";
 
 export const dynamic = "force-dynamic";
 
@@ -84,7 +84,7 @@ export default async function PortalDashboardPage() {
         if (p.approval_frozen !== true) {
           return (
             <div key={p.id} className="rounded-2xl bg-white border border-slate-200 shadow-sm overflow-hidden">
-              <p className="p-5 sm:p-6 text-sm text-slate-700">{UNFROZEN_SPONSOR_NOTICE}</p>
+              <p className="p-5 sm:p-6 text-sm text-slate-700">{NOT_FROZEN_SPONSOR_NOTICE}</p>
             </div>
           );
         }

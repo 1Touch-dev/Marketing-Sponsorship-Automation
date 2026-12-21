@@ -175,6 +175,56 @@ export function applyAbDisplay(opts: {
   return { heroTitle: originalTitle, ctaText: defaultCta, applied: false };
 }
 
+export type StaffAbPreview = {
+  variant: AbVariant;
+  element: AbTestElement;
+  heroTitle: string;
+  ctaText: string;
+};
+
+/**
+ * Resolves `?v=A` / `?v=B` on the internal staff view (`/proposals/[id]/view`),
+ * working before or after approval without tracking views or interests.
+ * Returns `preview: null` when `?v=` is absent/invalid or no A/B config exists,
+ * so normal CMS viewing/editing shows the base proposal untouched.
+ */
+export function resolveStaffAbPreview(opts: {
+  rawConfig: unknown;
+  queryV?: string | null;
+  originalTitle: string;
+  defaultCta: string;
+}): {
+  config: ProposalAbTestConfig | null;
+  preview: StaffAbPreview | null;
+  ctaText: string;
+} {
+  const config = parseProposalAbConfig(opts.rawConfig);
+  const previewV = opts.queryV === "A" || opts.queryV === "B" ? opts.queryV : null;
+  if (!config || !previewV) {
+    return { config, preview: null, ctaText: opts.defaultCta };
+  }
+  const ab = resolveProposalAb({ config, previewV });
+  if (!ab.preview || !ab.applyVariant) {
+    return { config, preview: null, ctaText: opts.defaultCta };
+  }
+  const display = applyAbDisplay({
+    config,
+    applyVariant: ab.applyVariant,
+    originalTitle: opts.originalTitle,
+    defaultCta: opts.defaultCta,
+  });
+  return {
+    config,
+    preview: {
+      variant: ab.applyVariant,
+      element: config.element,
+      heroTitle: display.heroTitle,
+      ctaText: display.ctaText ?? opts.defaultCta,
+    },
+    ctaText: display.ctaText ?? opts.defaultCta,
+  };
+}
+
 export const MIN_UNIQUE_VISITORS_FOR_LEADING = 20;
 
 /**

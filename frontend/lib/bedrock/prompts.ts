@@ -837,6 +837,7 @@ export function outreachEmailPrompt(args: {
 }) {
   const tenant = args.tenant ?? CORITIBA_CLUB_CONTEXT_INPUT;
   const club = tenant.club_facts.club_name;
+  const hasLink = Boolean(args.proposalLink?.trim());
   const senderBlock = args.senderName
     ? `Sender: ${args.senderName}${args.senderTitle ? `, ${args.senderTitle}` : ""} — Departamento Comercial, ${club}`
     : `Sender: Departamento Comercial, ${club}`;
@@ -847,7 +848,9 @@ export function outreachEmailPrompt(args: {
       `Emails represent ${club}'s commercial department.`,
       args.tone ? TONE_INSTRUCTIONS[args.tone] : "Tone: warm, confident, direct, exciting — make the sponsor feel the opportunity is unique.",
       "Keep under 200 words. No fluff. Include a clear CTA.",
-      "ALWAYS include the proposal link in the email body as a prominent CTA button/line.",
+      hasLink
+        ? "ALWAYS include the proposal link in the email body as a prominent CTA button/line."
+        : "Do NOT include or invent any proposal URL or link — invite a reply or short call as the CTA.",
       "NEVER use [Nome] or [placeholder] — use the actual names provided.",
       "Output MUST be valid JSON. No markdown fences.",
     ].join("\n"),
@@ -857,14 +860,20 @@ export function outreachEmailPrompt(args: {
       args.contactTitle ? `Contact title: ${args.contactTitle}` : null,
       `Proposal title: ${args.proposalTitle}`,
       `Proposal summary: ${args.proposalSummary}`,
-      args.proposalLink ? `Proposal link (MUST appear in body): ${args.proposalLink}` : null,
+      hasLink ? `Proposal link (MUST appear in body): ${args.proposalLink}` : null,
       senderBlock,
       "",
       `Write a compelling ${club} sponsorship pitch email in Portuguese (Brazilian). Return JSON:`,
-      `{
+      hasLink
+        ? `{
   "subject": "subject line — mention the club and the opportunity",
   "body_text": "plain text body — include CTA with proposal link",
   "body_html": "HTML version with <p> tags, include a prominent 'Ver Proposta →' link"
+}`
+        : `{
+  "subject": "subject line — mention the club and the opportunity",
+  "body_text": "plain text body — include a clear reply/call CTA (no URLs)",
+  "body_html": "HTML version with <p> tags and a clear reply/call CTA (no URLs)"
 }`,
     ]
       .filter(Boolean)
@@ -882,6 +891,8 @@ export function followupEmailPrompt(args: {
   daysSinceSent: number;
   /** Phase 4 — defaults to Coritiba for existing call sites. */
   tenant?: ClubContextInput;
+  /** Set when the proposal's public share link is not frozen/ready so the follow-up does not echo or invent a URL. */
+  disallowProposalLinks?: boolean;
 }) {
   const club = (args.tenant ?? CORITIBA_CLUB_CONTEXT_INPUT).club_facts.club_name;
   return {
@@ -889,8 +900,13 @@ export function followupEmailPrompt(args: {
       `You draft polite, low-pressure follow-up emails for ${club} sponsorship outreach.`,
       `Emails represent ${club}'s commercial department.`,
       "Keep under 120 words. Reference the prior message lightly.",
+      args.disallowProposalLinks
+        ? "Do NOT include or invent any proposal URL or link — invite a reply or short call instead."
+        : null,
       "Output MUST be valid JSON. No markdown fences.",
-    ].join("\n"),
+    ]
+      .filter(Boolean)
+      .join("\n"),
     user: [
       `Company: ${args.company.company_name}`,
       `Original subject: ${args.previousSubject}`,
@@ -925,6 +941,7 @@ export function negotiationEmailPrompt(args: {
   tenant?: ClubContextInput;
 }) {
   const club = (args.tenant ?? CORITIBA_CLUB_CONTEXT_INPUT).club_facts.club_name;
+  const hasLink = Boolean(args.proposalLink?.trim());
   const senderBlock = args.senderName
     ? `Sender: ${args.senderName}${args.senderTitle ? `, ${args.senderTitle}` : ""} — Departamento Comercial, ${club}`
     : `Sender: Departamento Comercial, ${club}`;
@@ -933,7 +950,9 @@ export function negotiationEmailPrompt(args: {
       `You write persuasive B2B negotiation emails in Brazilian Portuguese for ${club}'s commercial department.`,
       "Goal: move a warm prospect toward closing by offering flexibility on scope, price, term length or added counterparts.",
       args.tone ? TONE_INSTRUCTIONS[args.tone] : "Tone: collaborative, confident, solution-oriented — never desperate, never discount for its own sake.",
-      "Propose concrete next steps (e.g. a 15-minute call) and reference the proposal link.",
+      hasLink
+        ? "Propose concrete next steps (e.g. a 15-minute call) and reference the proposal link."
+        : "Propose concrete next steps (e.g. a 15-minute call). Do NOT include or invent any proposal URL or link.",
       "Keep under 180 words. Output MUST be valid JSON. No markdown fences.",
     ].join("\n"),
     user: [
@@ -941,14 +960,20 @@ export function negotiationEmailPrompt(args: {
       args.contactName ? `Contact name: ${args.contactName}` : null,
       `Proposal title: ${args.proposalTitle}`,
       `Proposal summary: ${args.proposalSummary}`,
-      args.proposalLink ? `Proposal link (MUST appear in body): ${args.proposalLink}` : null,
+      hasLink ? `Proposal link (MUST appear in body): ${args.proposalLink}` : null,
       senderBlock,
       "",
       "Write a negotiation email that offers to adjust scope/value/terms so the deal fits their budget. Return JSON:",
-      `{
+      hasLink
+        ? `{
   "subject": "subject line — signal flexibility / next step",
   "body_text": "plain text body with CTA + proposal link",
   "body_html": "<p>...</p> body with a 'Ver Proposta →' link"
+}`
+        : `{
+  "subject": "subject line — signal flexibility / next step",
+  "body_text": "plain text body with CTA (no URLs)",
+  "body_html": "<p>...</p> body with CTA (no URLs)"
 }`,
     ]
       .filter(Boolean)
@@ -972,6 +997,7 @@ export function barterEmailPrompt(args: {
   tenant?: ClubContextInput;
 }) {
   const club = (args.tenant ?? CORITIBA_CLUB_CONTEXT_INPUT).club_facts.club_name;
+  const hasLink = Boolean(args.proposalLink?.trim());
   const senderBlock = args.senderName
     ? `Sender: ${args.senderName}${args.senderTitle ? `, ${args.senderTitle}` : ""} — Departamento Comercial, ${club}`
     : `Sender: Departamento Comercial, ${club}`;
@@ -980,7 +1006,9 @@ export function barterEmailPrompt(args: {
       `You write B2B barter (permuta) proposal emails in Brazilian Portuguese for ${club}'s commercial department.`,
       `Goal: propose a permuta where part of the sponsorship investment is paid with the prospect's own products/services, reducing their cash outlay while still delivering brand exposure via ${club}'s sponsorship inventory.`,
       args.tone ? TONE_INSTRUCTIONS[args.tone] : "Tone: creative, win-win, practical. Make the exchange feel low-risk and high-value.",
-      "Reference the proposal link and suggest a quick call to define the exchange mix.",
+      hasLink
+        ? "Reference the proposal link and suggest a quick call to define the exchange mix."
+        : "Suggest a quick call to define the exchange mix. Do NOT include or invent any proposal URL or link.",
       "Keep under 180 words. Output MUST be valid JSON. No markdown fences.",
     ].join("\n"),
     user: [
@@ -989,14 +1017,20 @@ export function barterEmailPrompt(args: {
       args.contactName ? `Contact name: ${args.contactName}` : null,
       `Proposal title: ${args.proposalTitle}`,
       `Proposal summary: ${args.proposalSummary}`,
-      args.proposalLink ? `Proposal link (MUST appear in body): ${args.proposalLink}` : null,
+      hasLink ? `Proposal link (MUST appear in body): ${args.proposalLink}` : null,
       senderBlock,
       "",
       "Write a barter/permuta email proposing to exchange their goods/services for sponsorship exposure. Return JSON:",
-      `{
+      hasLink
+        ? `{
   "subject": "subject line — mention permuta / barter opportunity",
   "body_text": "plain text body with CTA + proposal link",
   "body_html": "<p>...</p> body with a 'Ver Proposta →' link"
+}`
+        : `{
+  "subject": "subject line — mention permuta / barter opportunity",
+  "body_text": "plain text body with CTA (no URLs)",
+  "body_html": "<p>...</p> body with CTA (no URLs)"
 }`,
     ]
       .filter(Boolean)

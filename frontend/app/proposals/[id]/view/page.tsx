@@ -9,12 +9,20 @@ import { ShareLinkDisplay } from "./share-link-display";
 import type { ProposalContent } from "@/types/database";
 import type { StrategyVariant, PricingTier, CompanyIntelligence } from "@/lib/ai/schemas";
 import { fetchProposalImagesForLanding } from "@/lib/proposals/fetch-proposal-images";
+import { isPublicShareReady, loadFrozenRevisions, needsBaselineFreeze } from "@/lib/proposals/frozen";
+import { resolveStaffAbPreview } from "@/lib/proposals/ab-test";
 import Link from "next/link";
 import { ArrowLeft, PhoneCall, Calendar, ThumbsUp, Shield } from "lucide-react";
 
 export const dynamic = "force-dynamic";
 
-export default async function ProposalViewPage({ params }: { params: { id: string } }) {
+export default async function ProposalViewPage({
+  params,
+  searchParams,
+}: {
+  params: { id: string };
+  searchParams?: { v?: string };
+}) {
   const sb = supabaseAdmin();
   const tenantId = await resolveTenantId();
   const tenantRow = await getTenantById(tenantId);
@@ -63,13 +71,36 @@ export default async function ProposalViewPage({ params }: { params: { id: strin
 
   const p = proposal as EnrichedProposal;
   const company = p.companies;
+  const approvedRevisionId = (proposal as { approved_revision_id?: string | null }).approved_revision_id ?? null;
+  const frozenRevisions = await loadFrozenRevisions(sb, tenantId, [
+    { id: proposal.id, approved_revision_id: approvedRevisionId },
+  ]);
+  const frozenRevision = frozenRevisions.get(proposal.id);
+  const sponsorReady = isPublicShareReady(
+    { status: proposal.status, approved_revision_id: approvedRevisionId },
+    frozenRevision,
+  );
+  const needsFreeze = needsBaselineFreeze(
+    { status: proposal.status, approved_revision_id: approvedRevisionId },
+    frozenRevision,
+  );
+  const baseHeroTitle = String(
+    ((p.content as Record<string, unknown> | null)?.title as string | undefined) || p.title || "",
+  );
+  const staffAb = resolveStaffAbPreview({
+    rawConfig: (proposal as { ab_test_config?: unknown }).ab_test_config,
+    queryV: searchParams?.v ?? null,
+    originalTitle: baseHeroTitle,
+    defaultCta: "Tenho Interesse",
+  });
+  const ctaText = staffAb.ctaText;
 
   return (
     <div className="min-h-screen bg-white pb-24">
       {/* ─── Admin controls bar — print:hidden, sticky ─── */}
       <div className="sticky top-0 z-[60] print:hidden">
         <div className="flex items-center justify-between bg-slate-900/95 backdrop-blur-md border-b border-slate-700/50 px-5 py-2.5">
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-3 flex-wrap">
             <Link
               href={`/proposals/${proposal.id}`}
               className="flex items-center gap-1.5 text-sm text-slate-300 hover:text-white transition-colors"
@@ -82,9 +113,46 @@ export default async function ProposalViewPage({ params }: { params: { id: strin
               <Shield className="h-3 w-3" />
               <span>Modo Interno</span>
             </div>
+            {staffAb.config && (
+              <div className="flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-800/80 p-0.5 text-xs">
+                <Link
+                  href={`/proposals/${proposal.id}/view`}
+                  className={`rounded-md px-2 py-0.5 font-medium transition-colors ${
+                    !staffAb.preview
+                      ? "bg-slate-600 text-white"
+                      : "text-slate-300 hover:text-white"
+                  }`}
+                >
+                  Original
+                </Link>
+                {(["A", "B"] as const).map((v) => (
+                  <Link
+                    key={v}
+                    href={`/proposals/${proposal.id}/view?v=${v}`}
+                    className={`rounded-md px-2 py-0.5 font-medium transition-colors ${
+                      staffAb.preview?.variant === v
+                        ? "bg-indigo-600 text-white"
+                        : "text-slate-300 hover:text-white"
+                    }`}
+                  >
+                    Variant {v}
+                  </Link>
+                ))}
+              </div>
+            )}
+            {staffAb.preview && (
+              <span className="inline-flex items-center rounded-full bg-indigo-100 text-indigo-700 text-[10px] font-semibold px-2 py-0.5 border border-indigo-200">
+                Preview {staffAb.preview.variant}
+              </span>
+            )}
           </div>
           <div className="flex items-center gap-2">
-            <ShareLinkDisplay proposalId={proposal.id} shareToken={p.share_token ?? null} />
+            <ShareLinkDisplay
+              proposalId={proposal.id}
+              shareToken={p.share_token ?? null}
+              sponsorReady={sponsorReady}
+              needsFreeze={needsFreeze}
+            />
             <PrintButton proposalId={proposal.id} exportType="pdf_print" />
           </div>
         </div>
@@ -106,6 +174,15 @@ export default async function ProposalViewPage({ params }: { params: { id: strin
             intelligence: p.intelligence,
             share_token: p.share_token,
           }}
+          abPreview={
+            staffAb.preview
+              ? {
+                  variant: staffAb.preview.variant,
+                  element: staffAb.preview.element,
+                  heroTitle: staffAb.preview.heroTitle,
+                }
+              : null
+          }
           company={{
             company_name: company?.company_name ?? "",
             industry: company?.industry,
@@ -132,7 +209,7 @@ export default async function ProposalViewPage({ params }: { params: { id: strin
           className="inline-flex items-center gap-2 rounded-full bg-white text-[#005742] hover:bg-green-50 px-5 py-2.5 text-sm font-bold transition-all shadow-lg hover:shadow-xl hover:scale-[1.02]"
         >
           <ThumbsUp className="h-4 w-4" />
-          Tenho Interesse
+          {ctaText}
         </a>
         <a
           href="mailto:patrocinios@coritiba.com.br?subject=Interesse%20em%20Patrocínio%20Coritiba%20FC"

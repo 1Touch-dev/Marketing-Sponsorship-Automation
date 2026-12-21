@@ -22,7 +22,8 @@ import { AccessGateForm } from "./access-gate-form";
 import { cookies } from "next/headers";
 import { gateCookieName, verifyGateToken } from "@/lib/proposals/access-gate";
 import { sponsorMayRead, sponsorContent, sponsorIntelligence } from "@/lib/portal/safe-view";
-import { approvalIsBroken, loadFrozenRevisions, UNFROZEN_SPONSOR_NOTICE, withFrozen } from "@/lib/proposals/frozen";
+import { approvalIsBroken, loadFrozenRevisions, withFrozen } from "@/lib/proposals/frozen";
+import { ProposalNotReady } from "@/components/proposals/proposal-not-ready";
 import { getCurrentPlatformUser } from "@/lib/auth/server-permission";
 import {
   abCookieName,
@@ -59,30 +60,45 @@ export default async function PublicProposalViewPage({
 
   const tenantId = (proposal as { tenant_id: string }).tenant_id;
   const staff = await getCurrentPlatformUser();
-
-  // Only a proposal the club has approved is the sponsor's to read. A draft or one still in review can be previewed by a
-  // signed-in member of this club, and by nobody else who happens to hold the link.
-  if (!sponsorMayRead(proposal as { status: string; approved_revision_id?: string | null })) {
-    if (!staff || staff.tenant_id !== tenantId) notFound();
-  }
-  // What the sponsor reads is the frozen revision that was approved, not text edited since (lib/proposals/frozen.ts).
-  const frozenRevisions = await loadFrozenRevisions(sb, tenantId, [proposal as { id: string; approved_revision_id?: string | null }]);
-  if (approvalIsBroken(proposal as { approved_revision_id?: string | null }, frozenRevisions.get(proposal.id))) notFound();
-  const shownProposal = withFrozen(proposal as Record<string, unknown>, frozenRevisions.get(proposal.id));
   const tenant = await getTenantById(tenantId);
   const isCoritiba = tenantId === CORITIBA_TENANT_ID;
-  const sponsorClaims = await loadSponsorClaims(sb, tenantId);
   const clubName = tenant?.club_facts.short_name ?? tenant?.club_facts.club_name ?? "o clube";
   // Coritiba's known-good asset path — not trusting the DB's crest_url for
   // this tenant since migration 0047 seeded a mismatched extension (.svg,
   // no such file); other tenants use whatever they've actually configured.
   const crestUrl = isCoritiba ? "/brand/coritiba_logo.png" : (tenant?.branding.crest_url ?? null);
 
+  const previewV =
+    searchParams?.v === "A" || searchParams?.v === "B" ? searchParams.v : null;
+  const isClubStaff = Boolean(staff && staff.tenant_id === tenantId);
+  const internalViewHref = isClubStaff
+    ? `/proposals/${proposal.id}/view${previewV ? `?v=${previewV}` : ""}`
+    : null;
+
+  // Only a proposal the club has approved (with frozen wording) is the sponsor's to read. Staff preview lives on the
+  // internal view (/proposals/[id]/view); anyone opening a non-ready public link gets a clear not-ready page.
+  if (!sponsorMayRead(proposal as { status: string; approved_revision_id?: string | null })) {
+    return (
+      <>
+        <title>Proposta ainda não disponível</title>
+        <ProposalNotReady
+          reason="not_approved"
+          clubName={clubName}
+          crestUrl={crestUrl}
+          internalHref={internalViewHref}
+        />
+      </>
+    );
+  }
+  // What the sponsor reads is the frozen revision that was approved, not text edited since (lib/proposals/frozen.ts).
+  const frozenRevisions = await loadFrozenRevisions(sb, tenantId, [proposal as { id: string; approved_revision_id?: string | null }]);
+  if (approvalIsBroken(proposal as { approved_revision_id?: string | null }, frozenRevisions.get(proposal.id))) notFound();
+  const shownProposal = withFrozen(proposal as Record<string, unknown>, frozenRevisions.get(proposal.id));
+  const sponsorClaims = await loadSponsorClaims(sb, tenantId);
+
   const abConfig = parseProposalAbConfig(
     (proposal as { ab_test_config?: unknown }).ab_test_config,
   );
-  const previewV =
-    searchParams?.v === "A" || searchParams?.v === "B" ? searchParams.v : null;
   const cookieStore = cookies();
   const cookieVariant = abConfig
     ? cookieStore.get(abCookieName(proposal.id))?.value ?? null
@@ -167,10 +183,15 @@ export default async function PublicProposalViewPage({
 
   if (shownProposal.approval_frozen !== true) {
     return (
-      <div className="min-h-screen w-full bg-white">
-        <title>Proposta</title>
-        <p className="max-w-xl mx-auto px-6 py-16 text-sm text-slate-700">{UNFROZEN_SPONSOR_NOTICE}</p>
-      </div>
+      <>
+        <title>Proposta ainda não disponível</title>
+        <ProposalNotReady
+          reason="not_frozen"
+          clubName={clubName}
+          crestUrl={crestUrl}
+          internalHref={internalViewHref}
+        />
+      </>
     );
   }
 

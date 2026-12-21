@@ -45,8 +45,62 @@ export interface BriefRow extends BriefInput {
 /** A brief older than this no longer counts: the objective and next action go stale. */
 export const BRIEF_MAX_AGE_DAYS = 90;
 
+/** Soft UI warning when period end date is already in the past (GC-12). Does not block save. */
+export const BRIEF_PAST_PERIOD_WARNING =
+  "Period ends in the past — AI may say the sponsorship window has elapsed.";
+
+/** Soft UI warning when only the start date is in the past while the window is still open (GC-12). */
+export const BRIEF_PAST_START_WARNING =
+  "Period start date is in the past — AI may treat the sponsorship window as already underway.";
+
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const BRAZIL_TZ = "America/Sao_Paulo";
 const blank = (s: unknown) => typeof s !== "string" || s.trim() === "";
+
+/** Today's calendar date (YYYY-MM-DD) in Brazil time (America/Sao_Paulo). */
+export function brazilTodayIso(now: Date = new Date()): string {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: BRAZIL_TZ,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(now);
+  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? "";
+  return `${get("year")}-${get("month")}-${get("day")}`;
+}
+
+/** True when period_end is a valid date strictly before today's Brazil calendar date. */
+export function briefPeriodIsPast(
+  b: Pick<BriefInput, "period_start" | "period_end">,
+  now: Date = new Date(),
+): boolean {
+  if (blank(b.period_end) || !DATE_RE.test(b.period_end)) return false;
+  const today = brazilTodayIso(now);
+  return b.period_end < today;
+}
+
+/** True when start or end is before today in Brazil time (warn even if end is still open). */
+export function briefPeriodTouchesPast(
+  b: Pick<BriefInput, "period_start" | "period_end">,
+  now: Date = new Date(),
+): boolean {
+  const today = brazilTodayIso(now);
+  const startPast = !blank(b.period_start) && DATE_RE.test(b.period_start) && b.period_start < today;
+  return startPast || briefPeriodIsPast(b, now);
+}
+
+/** Specific soft warning for past end vs past-only start in Brazil time, or null when neither is past. */
+export function briefPeriodWarning(
+  b: Pick<BriefInput, "period_start" | "period_end">,
+  now: Date = new Date(),
+): string | null {
+  if (briefPeriodIsPast(b, now)) return BRIEF_PAST_PERIOD_WARNING;
+  const today = brazilTodayIso(now);
+  if (!blank(b.period_start) && DATE_RE.test(b.period_start) && b.period_start < today) {
+    return BRIEF_PAST_START_WARNING;
+  }
+  return null;
+}
 
 /** Returns an error message, or null when the brief is acceptable. */
 export function validateBrief(b: BriefInput): string | null {

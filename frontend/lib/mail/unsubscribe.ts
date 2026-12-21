@@ -1,5 +1,6 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { normalizeEmail } from "@/lib/contacts/model";
+import { UNSUBSCRIBE_PATH } from "./footer-text";
 
 /**
  * The unsubscribe link in a newsletter names ONE address in ONE club and is signed, so nobody can unsubscribe someone else
@@ -31,7 +32,7 @@ export function verifyUnsubscribeToken(token: string | null | undefined): { tena
   return i > 0 && /^[0-9a-f-]{36}$/i.test(tenantId) && email.includes("@") ? { tenantId, email } : null;
 }
 
-export const unsubscribeUrl = (appUrl: string, token: string) => `${appUrl.replace(/\/$/, "")}/api/newsletter/unsubscribe?t=${encodeURIComponent(token)}`;
+export const unsubscribeUrl = (appUrl: string, token: string) => `${appUrl.replace(/\/$/, "")}${UNSUBSCRIBE_PATH}?t=${encodeURIComponent(token)}`;
 
 /** The headers mail programs use to show their own "Unsubscribe" button; the POST form lets them do it in one click (RFC 8058). */
 export function unsubscribeHeaders(url: string): Record<string, string> {

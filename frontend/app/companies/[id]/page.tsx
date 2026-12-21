@@ -106,18 +106,22 @@ export default async function CompanyDetailPage({
                 Campaigns
               </Button>
             </Link>
-            <Link href={`/campaigns?company=${company.id}`}>
-              <Button size="sm">
-                <Plus className="h-4 w-4 mr-1" />
-                New Campaign
-              </Button>
-            </Link>
-            <Link href={`/proposals/new?company_id=${company.id}`}>
-              <Button size="sm" className="bg-indigo-600 hover:bg-indigo-700 text-white">
-                <FileText className="h-4 w-4 mr-1" />
-                Create Proposal
-              </Button>
-            </Link>
+            <RoleGate permission="create_campaign">
+              <Link href={`/campaigns?company=${company.id}`}>
+                <Button size="sm">
+                  <Plus className="h-4 w-4 mr-1" />
+                  New Campaign
+                </Button>
+              </Link>
+            </RoleGate>
+            <RoleGate permission="create_proposal">
+              <Link href={`/proposals/new?company_id=${company.id}`}>
+                <Button size="sm" className="bg-indigo-600 hover:bg-indigo-700 text-white">
+                  <FileText className="h-4 w-4 mr-1" />
+                  Create Proposal
+                </Button>
+              </Link>
+            </RoleGate>
             <RoleGate permission="delete_company">
               <DeleteCompanyButton companyId={company.id} companyName={company.company_name} />
             </RoleGate>

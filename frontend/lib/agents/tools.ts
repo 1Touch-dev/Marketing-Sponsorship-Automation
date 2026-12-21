@@ -33,6 +33,7 @@ import { serverEnv } from "@/lib/env";
 import { emailOutputSchema, validateAiOutput } from "@/lib/ai/schemas";
 import { PROMPT_VERSION } from "@/lib/bedrock/prompts";
 import { logger } from "@/lib/monitoring/logger";
+import { checkEmailPublicProposalLinks, loadFrozenRevisions, publicProposalLink, withFrozen } from "@/lib/proposals/frozen";
 import { isUncertainSesFailure, sendOutreachEmail } from "@/lib/mail/outreach";
 import { reservedRecipientBlock } from "@/lib/email/reserved-recipient";
 import type { MailSender } from "@/lib/mail/ses";
@@ -286,7 +287,7 @@ export async function toolGenerateOutreachEmail(input: {
   try {
     const { data: proposal } = await sb
       .from("proposals")
-      .select("id, title, status, content, company_id, share_token, tenant_id, companies(id, company_name, industry, website, country)")
+      .select("id, title, status, approved_revision_id, content, company_id, share_token, tenant_id, companies(id, company_name, industry, website, country)")
       .eq("id", input.proposal_id)
       .single();
 
@@ -312,9 +313,15 @@ export async function toolGenerateOutreachEmail(input: {
       if (!verdict.allowed) return { success: false, data: { blocked: true }, summary: `Not drafting a pitch: ${verdict.reason}` };
     }
 
-    const content = proposal.content as Record<string, string> | null;
+    const frozenRevisions = await loadFrozenRevisions(sb, tenantId, [
+      proposal as { id: string; approved_revision_id?: string | null },
+    ]);
+    const frozenRevision = frozenRevisions.get(proposal.id);
+    const shownProposal = withFrozen(proposal as Record<string, unknown>, frozenRevision);
+    const effectiveTitle = String((shownProposal as { title?: string }).title ?? proposal.title ?? "");
+    const content = (shownProposal.content ?? proposal.content) as Record<string, string> | null;
     const summary =
-      content?.executive_summary || content?.campaign_rationale || proposal.title;
+      content?.executive_summary || content?.campaign_rationale || effectiveTitle;
 
     // Do-not-contact and dead addresses are refused before any AI call.
     const rc = await checkRecipient(sb, tenantId, { email: input.recipient_email, companyId: String(company.id) });
@@ -322,9 +329,11 @@ export async function toolGenerateOutreachEmail(input: {
 
     const { senderName, senderTitle, memberId: signerId } = await resolveDefaultSender(sb, tenantId);
     const appBase = resolveAppUrl();
-    const proposalLink = proposal.share_token
-      ? `${appBase}/proposals/view/${proposal.share_token}`
-      : `${appBase}/proposals/${proposal.id}`;
+    const proposalLink = publicProposalLink(
+      proposal as { status?: unknown; approved_revision_id?: string | null; share_token?: string | null },
+      frozenRevision,
+      appBase,
+    );
 
     const templateVars: EmailTemplateVariables = {
       company_name: String(company.company_name ?? ""),
@@ -345,7 +354,7 @@ export async function toolGenerateOutreachEmail(input: {
         template: emailTemplate,
         variables: templateVars,
         companyName: String(company.company_name ?? ""),
-        proposalTitle: proposal.title,
+        proposalTitle: effectiveTitle,
       });
       if (templated) {
         emailOutput = templated.output;
@@ -357,7 +366,7 @@ export async function toolGenerateOutreachEmail(input: {
       const tenant = await resolveClubContext(tenantId);
       const { system, user } = outreachEmailPrompt({
         company: company as unknown as Parameters<typeof outreachEmailPrompt>[0]["company"],
-        proposalTitle: proposal.title,
+        proposalTitle: effectiveTitle,
         proposalSummary: summary,
         contactName: input.recipient_name,
         contactTitle: input.recipient_title ?? null,
@@ -483,6 +492,15 @@ export async function toolSendEmail(
   );
   if (!standing.allowed) {
     return { success: false, data: { sent: false, blocked: true }, summary: `Not sending: ${standing.blocks[0].message}` };
+  }
+
+  const linkGate = await checkEmailPublicProposalLinks(
+    sb,
+    (row as { tenant_id: string }).tenant_id,
+    row as { proposal_id?: string | null; subject?: string | null; body_html?: string | null; body_text?: string | null },
+  );
+  if (!linkGate.ok) {
+    return { success: false, data: { sent: false, blocked: true }, summary: `Not sending: ${linkGate.error}` };
   }
 
   const { data: claimed } = await sb
