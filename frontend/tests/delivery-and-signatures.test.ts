@@ -69,6 +69,17 @@ test("older rows marked sent get a truthful CRM-only baseline", () => {
   assert.equal(withReal.some((e) => e.event_type === "crm_activity_recorded"), false);
 });
 
+test("older rows marked opened or replied get the same baseline and cannot be sent again", () => {
+  for (const status of ["opened", "replied"]) {
+    const events = baselineEvents({ created_at: "2026-05-13T10:00:00Z", approved_at: "2026-05-13T10:05:00Z", sent_at: "2026-05-13T10:06:00Z", status }, []);
+    const v = deriveDeliveryState(events);
+    assert.equal(v.state, "crm_activity_recorded", status);
+    assert.equal(v.canSend, false, status);
+  }
+  const noSentAt = baselineEvents({ created_at: "2026-05-13T10:00:00Z", status: "opened" }, []);
+  assert.equal(noSentAt.some((e) => e.event_type === "crm_activity_recorded"), false);
+});
+
 test("CRM logging failure is its own state and does not block a retry", () => {
   const v = deriveDeliveryState([ev("content_approved", "01"), ev("crm_activity_failed", "02", { source: "crm" })]);
   assert.equal(v.state, "crm_logging_failed");

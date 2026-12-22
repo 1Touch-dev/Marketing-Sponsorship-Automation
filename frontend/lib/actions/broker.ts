@@ -1,6 +1,7 @@
 import { createHash } from "crypto";
 import type { WriteResult } from "../accounts/store";
 import { checkSend } from "../contacts/store";
+import { isDeliveredEmailStatus } from "../emails/status";
 import { loadDelivery } from "../messaging/store";
 import { authorizeAgent, governedActor } from "../agents/governance";
 import { recordAudit, type AuditEntry } from "../audit/log";
@@ -35,7 +36,7 @@ export async function emailSendGates(sb: Sb, emailId: string, approved?: { input
   const { data: row } = await sb.from("emails").select(EMAIL_COLUMNS).eq("id", emailId).maybeSingle();
   if (!row) return { ok: false, gates: { email: "missing" }, reason: "Email not found" };
   const email = row as EmailRow;
-  if (email.status === "sent") return { ok: false, gates: { email: "already sent" }, reason: "This email was already sent" };
+  if (isDeliveredEmailStatus(email.status)) return { ok: false, gates: { email: "already sent" }, reason: "This email was already sent" };
   if (approved?.inputs) {
     const was = approved.inputs;
     const recipientChanged = typeof was.recipient === "string" && was.recipient.trim().toLowerCase() !== email.recipient.trim().toLowerCase();

@@ -9,6 +9,7 @@ import {
   type SendApprovedResult,
 } from "@/lib/mail/send-approved";
 import { injectTrackingPixel, wrapLinksForTracking } from "@/lib/email/template-engine";
+import { isDeliveredEmailStatus } from "@/lib/emails/status";
 import type { Actor } from "@/lib/identity/actor";
 import type { AbVariant, AbWave } from "./assign";
 import {
@@ -150,7 +151,7 @@ export async function materializeEmail(
       .eq("tenant_id", opts.tenantId)
       .maybeSingle();
     if (existing) {
-      if (existing.status === "sent") return { email: existing as EmailSendRow };
+      if (isDeliveredEmailStatus(existing.status)) return { email: existing as EmailSendRow };
       if (existing.status === "approved") return { email: existing as EmailSendRow };
       if (existing.status === "draft" || existing.status === "pending_approval") {
         const approvedAt = existing.approved_at ?? new Date().toISOString();
@@ -449,7 +450,7 @@ export async function runWaveBatch(opts: {
     }
 
     // Already-sent email from a prior crash: mark assignment sent, do not SES again.
-    if (mat.email.status === "sent") {
+    if (isDeliveredEmailStatus(mat.email.status)) {
       await sb
         .from("email_ab_assignments")
         .update({ status: "sent", skip_reason: null, updated_at: new Date().toISOString() })

@@ -4,6 +4,8 @@
  * for it: the platform (approval), the CRM (activity logged), an email
  * provider (accepted, delivered, opened, bounced) or a person (reported).
  */
+import { isDeliveredEmailStatus } from "../emails/status";
+
 export type MessageEventType =
   | "draft_created"
   | "content_approved"
@@ -72,8 +74,8 @@ export function baselineEvents(
   const out: MessageEvent[] = [{ event_type: "draft_created", source: "platform", occurred_at: email.created_at }];
   if (email.approved_at) out.push({ event_type: "content_approved", source: "platform", occurred_at: email.approved_at });
   const hasCrmFact = recorded.some((e) => e.event_type === "crm_activity_recorded" || e.event_type === "crm_activity_failed");
-  // Before delivery events existed, "sent" only ever meant the CRM activity was logged.
-  if (email.status === "sent" && email.sent_at && !hasCrmFact) {
+  // Before delivery events existed, "sent" (and later "opened"/"replied") only ever meant the CRM activity was logged.
+  if (isDeliveredEmailStatus(email.status) && email.sent_at && !hasCrmFact) {
     out.push({ event_type: "crm_activity_recorded", source: "crm", occurred_at: email.sent_at });
   }
   return out;

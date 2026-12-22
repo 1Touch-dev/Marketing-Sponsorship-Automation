@@ -4,7 +4,7 @@
  * Two independent checks over a trailing 7-day window:
  *  - Spend-cap breaches: days where recorded AI spend (spend_ledger) met or
  *    exceeded the daily cap enforced by lib/monitoring/spend-guard.ts.
- *  - Approval bypasses: emails marked "sent" or proposals marked "approved"/
+ *  - Approval bypasses: emails that went out (sent/opened/replied/bounced) or proposals marked "approved"/
  *    "active_contract" with no corresponding approval audit trail at or
  *    before the moment they were sent/approved — i.e. the approval gate
  *    (server-side enforcement added 2026-09-16 in
@@ -20,6 +20,7 @@ import { supabaseAdmin } from "@/lib/supabase/server";
 import { recordAudit } from "@/lib/audit/log";
 import { CORITIBA_TENANT_ID } from "@/lib/tenants/types";
 import { serviceActor } from "@/lib/identity/actor";
+import { DELIVERED_EMAIL_STATUSES } from "@/lib/emails/status";
 
 function dailyCapUsd(): number {
   const raw = process.env.DAILY_SPEND_CAP_USD;
@@ -88,7 +89,7 @@ export async function generateWeeklyValidationReport(
     .from("emails")
     .select("id, subject, recipient, sent_at")
     .eq("tenant_id", tenantId)
-    .eq("status", "sent")
+    .in("status", [...DELIVERED_EMAIL_STATUSES, "bounced"])
     .gte("sent_at", periodStart.toISOString());
 
   const emailBypasses: EmailBypass[] = [];

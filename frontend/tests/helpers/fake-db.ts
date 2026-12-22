@@ -16,6 +16,11 @@ export function db(tables: Tables, opts: { missing?: string[]; unique?: Record<s
       eq: (col: string, v: any) => { filters.push((r) => absent(r, col) || r[col] === v); return c; },
       in: (col: string, vs: any[]) => { filters.push((r) => absent(r, col) || vs.includes(r[col])); return c; },
       is: (col: string, v: any) => { filters.push((r) => (r[col] ?? null) === v); return c; },
+      ilike: (col: string, pattern: string) => {
+        const re = new RegExp(`^${pattern.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/%/g, ".*")}$`, "i");
+        filters.push((r) => absent(r, col) || re.test(String(r[col] ?? "")));
+        return c;
+      },
       not: (col: string, op: string, v: any) => { filters.push((r) => (op === "is" ? (r[col] ?? null) !== v : true)); return c; },
       gte: (col: string, v: any) => { filters.push((r) => absent(r, col) || r[col] >= v); return c; },
       lte: (col: string, v: any) => { filters.push((r) => absent(r, col) || r[col] <= v); return c; },

@@ -8,6 +8,7 @@ import { resolveTenantId } from "@/lib/tenants/current";
 import { notifyGoneColdNudge } from "@/lib/slack/notify";
 import { userOrService } from "@/lib/identity/actor";
 import { callOwnRoute } from "@/lib/auth/internal-call";
+import { DELIVERED_EMAIL_STATUSES } from "@/lib/emails/status";
 
 export const runtime = "nodejs";
 export const maxDuration = 120;
@@ -97,7 +98,7 @@ export async function POST(req: Request) {
       .eq("proposal_id", proposal.id)
       .eq("tenant_id", tenantId)
       .eq("direction", "outbound")
-      .eq("status", "sent")
+      .in("status", [...DELIVERED_EMAIL_STATUSES])
       .order("sent_at", { ascending: false })
       .limit(1)
       .maybeSingle();

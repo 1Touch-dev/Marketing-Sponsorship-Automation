@@ -36,6 +36,7 @@ import { logger } from "@/lib/monitoring/logger";
 import { checkEmailPublicProposalLinks, loadFrozenRevisions, publicProposalLink, withFrozen } from "@/lib/proposals/frozen";
 import { isUncertainSesFailure, sendOutreachEmail } from "@/lib/mail/outreach";
 import { reservedRecipientBlock } from "@/lib/email/reserved-recipient";
+import { isDeliveredEmailStatus } from "@/lib/emails/status";
 import type { MailSender } from "@/lib/mail/ses";
 
 export type ToolResult = {
@@ -466,6 +467,10 @@ export async function toolSendEmail(
     .maybeSingle();
   if (!row) return { success: false, data: { sent: false }, summary: "Email not found" };
 
+  if (isDeliveredEmailStatus(row.status)) {
+    return { success: true, data: { sent: true, already_sent: true }, summary: "Email was already sent" };
+  }
+
   // Same gates as the human send route: never self-approve; only send approved content.
   if (row.status !== "approved") {
     return {
@@ -514,7 +519,7 @@ export async function toolSendEmail(
   if (!claimed) {
     const { data: existing } = await sb.from("emails").select("status").eq("id", input.email_id).maybeSingle();
     if (!existing) return { success: false, data: { sent: false }, summary: "Email not found" };
-    if (existing.status === "sent") {
+    if (isDeliveredEmailStatus(existing.status)) {
       return { success: true, data: { sent: true, already_sent: true }, summary: "Email was already sent" };
     }
     return {
