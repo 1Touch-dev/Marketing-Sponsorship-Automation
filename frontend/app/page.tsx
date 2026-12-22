@@ -217,17 +217,6 @@ async function loadDashboard() {
       };
     });
 
-  // Proposals sent this month
-  const thisMonthStart = new Date();
-  thisMonthStart.setDate(1);
-  thisMonthStart.setHours(0, 0, 0, 0);
-  const proposalsSentThisMonth = await sb
-    .from("emails")
-    .select("id", { count: "exact", head: true })
-    .eq("tenant_id", tenantId)
-    .eq("status", "sent")
-    .gte("created_at", thisMonthStart.toISOString());
-
   // Image generation job stats
   const imageJobStats = await sb.from("image_generation_jobs").select("status").eq("tenant_id", tenantId).then(r => {
     const jobs = r.data ?? [];
@@ -290,7 +279,7 @@ async function loadDashboard() {
     pipelineValueBrl: m.pipeline_value_brl.value ?? 0,
     pipelineCeilingBrl: pipelineExtra.ceiling ?? 0,
     pipelinePricedCount: pipelineExtra.priced_proposals ?? 0,
-    pipelineOpenCount: pipelineExtra.open_proposals ?? 0,
+    pipelineOpenCount: m.proposals_open_pipeline.value ?? 0,
     winRate: m.win_rate.value,
     winCount: m.win_rate.numerator ?? 0,
     decidedCount: m.win_rate.denominator ?? 0,

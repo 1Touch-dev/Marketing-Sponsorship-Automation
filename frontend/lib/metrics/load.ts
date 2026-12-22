@@ -5,8 +5,33 @@ import {
 import { loadOpportunities } from "../opportunities/store";
 import { loadSummary } from "../finance/store";
 import { loadCompanyStatuses } from "../company-status/store";
+import { DELIVERED_EMAIL_STATUSES } from "../emails/status";
 
 type Sb = any;
+
+/**
+ * Emails Amazon SES accepted, counted by when they were sent rather than by their current status, so an email
+ * that was later opened or replied to stays counted. A permanent bounce never reached the recipient and is left out.
+ */
+export function sesSentEmailsQuery(sb: Sb, tenantId: string) {
+  return sb
+    .from("emails")
+    .select("id", { count: "exact", head: true })
+    .eq("tenant_id", tenantId)
+    .not("metadata->>provider_message_id", "is", null)
+    .not("sent_at", "is", null)
+    .neq("status", "bounced");
+}
+
+/** Legacy / CRM mark-sent without SES (no provider_message_id). Older rows may lack sent_at, so this stays status-based. */
+export function crmOnlyMarkedEmailsQuery(sb: Sb, tenantId: string) {
+  return sb
+    .from("emails")
+    .select("id", { count: "exact", head: true })
+    .eq("tenant_id", tenantId)
+    .in("status", [...DELIVERED_EMAIL_STATUSES])
+    .is("metadata->>provider_message_id", null);
+}
 
 function metric(id: MetricId, unit: MetricUnit, value: number | null, more: Partial<MetricValue> = {}): MetricValue {
   const d = DEFINITIONS[id];
@@ -28,23 +53,8 @@ export async function loadMetrics(sb: Sb, tenantId: string): Promise<MetricsSnap
   monthStart.setDate(1);
   monthStart.setHours(0, 0, 0, 0);
 
-  // SES-accepted only — includes opened (status flips on pixel); excludes pre-SES CRM mark-sent.
-  const sent = () =>
-    sb
-      .from("emails")
-      .select("id", { count: "exact", head: true })
-      .eq("tenant_id", tenantId)
-      .in("status", ["sent", "opened"])
-      .not("metadata->>provider_message_id", "is", null);
-
-  // Legacy / CRM mark-sent without SES (no provider_message_id).
-  const crmOnlyMarked = () =>
-    sb
-      .from("emails")
-      .select("id", { count: "exact", head: true })
-      .eq("tenant_id", tenantId)
-      .in("status", ["sent", "opened"])
-      .is("metadata->>provider_message_id", null);
+  const sent = () => sesSentEmailsQuery(sb, tenantId);
+  const crmOnlyMarked = () => crmOnlyMarkedEmailsQuery(sb, tenantId);
 
   const [proposalsRes, contractsRes, awaitingEmails, markedSent, sentThisMonth, crmOnlySent, opened, clicked, packagesRes] = await Promise.all([
     sb.from("proposals").select("id, status").eq("tenant_id", tenantId),
@@ -73,6 +83,7 @@ export async function loadMetrics(sb: Sb, tenantId: string): Promise<MetricsSnap
   stage("proposals_approved", PROPOSAL_STAGES.approved);
   stage("proposals_won", PROPOSAL_STAGES.won);
   stage("proposals_lost", PROPOSAL_STAGES.lost);
+  stage("proposals_open_pipeline", OPEN_PIPELINE_STATUSES);
 
   // ── Approvals: everything an approver has to decide on right now
   add(counted("emails_awaiting_approval", awaitingEmails));
@@ -135,7 +146,7 @@ export async function loadMetrics(sb: Sb, tenantId: string): Promise<MetricsSnap
   add(counted("emails_marked_sent", markedSent, { caveats: [sesCaveat] }));
   add(counted("emails_marked_sent_this_month", sentThisMonth, { caveats: [sesCaveat] }));
   add(counted("emails_crm_only_marked_sent", crmOnlySent, {
-    caveats: ["Status sent/opened with no provider_message_id — not emailed via SES."],
+    caveats: ["Status sent/opened/replied with no provider_message_id — not emailed via SES."],
   }));
   add(counted("emails_opened", opened));
   add(counted("emails_clicked", clicked));
@@ -161,7 +172,7 @@ export async function loadMetrics(sb: Sb, tenantId: string): Promise<MetricsSnap
   }));
 
   // ── Pipeline: package options are alternatives
-  const openCount = proposalRows ? proposalRows.filter((p) => OPEN_PIPELINE_STATUSES.includes(p.status as never)).length : 0;
+  const openCount = out.proposals_open_pipeline.value ?? 0;
   if (packagesRes.error) {
     add(metric("pipeline_value_brl", "brl", null, { caveats: [`Could not be computed: ${packagesRes.error.message}`] }));
   } else {

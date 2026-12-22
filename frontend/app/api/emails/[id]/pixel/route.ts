@@ -4,6 +4,7 @@ import { recordMessageEventSafe } from "@/lib/messaging/store";
 import { externalActor } from "@/lib/identity/actor";
 import { recordAudit } from "@/lib/audit/log";
 import { logFingerprint } from "@/lib/identity/privacy";
+import { recordEmailOpened } from "@/lib/emails/opened";
 
 // 1x1 transparent GIF
 const PIXEL = Buffer.from("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7", "base64");
@@ -47,12 +48,7 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
       });
 
       try {
-        await sb
-          .from("emails")
-          .update({ status: "opened", opened_at: new Date().toISOString() })
-          .eq("id", params.id)
-          .eq("tenant_id", tenantId)
-          .is("opened_at", null);
+        await recordEmailOpened(sb, tenantId, params.id);
       } catch {
         /* non-fatal */
       }
