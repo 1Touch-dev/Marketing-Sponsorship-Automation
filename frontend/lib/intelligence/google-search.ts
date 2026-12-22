@@ -4,7 +4,7 @@
  * Falls back to AI-only analysis when Apify is unavailable.
  */
 
-import { runActor, ACTORS, ApifyRunError } from "@/lib/intelligence/apify";
+import { runActor, ACTORS, apifyFailureKind, type ApifyFailureKind } from "@/lib/intelligence/apify";
 import { logger } from "@/lib/monitoring/logger";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -39,8 +39,34 @@ export type GoogleSearchResult = {
     actor_used: string;
     from_cache: boolean;
     searched_at: string;
+    /** Set when the Apify run failed and this is an empty stand-in result. */
+    error?: { kind: ApifyFailureKind; message: string };
   };
 };
+
+export type ApifySearchFailure = { kind: ApifyFailureKind; message: string };
+
+const FAILURE_MESSAGES: Record<ApifyFailureKind, string> = {
+  auth: "Apify rejected the API token. Showing AI-only results. Ask an admin to check APIFY_API_TOKEN.",
+  missing_token: "Apify is not configured (APIFY_API_TOKEN missing). Showing AI-only results.",
+  failed: "Apify web search failed. Showing AI-only results.",
+};
+
+/**
+ * Why a batch of searches produced no live data, for showing to the user. Null when any query returned results,
+ * or when nothing failed (the searches simply found nothing). A rejected or missing token outranks other failures.
+ */
+export function summarizeApifyFailure(results: GoogleSearchResult[]): ApifySearchFailure | null {
+  if (results.some((r) => r.organic_results.length > 0)) return null;
+  const kinds = new Set(results.map((r) => r.metadata.error?.kind).filter(Boolean) as ApifyFailureKind[]);
+  const kind: ApifyFailureKind | null = kinds.has("auth") ? "auth" : kinds.has("missing_token") ? "missing_token" : kinds.has("failed") ? "failed" : null;
+  return kind ? { kind, message: FAILURE_MESSAGES[kind] } : null;
+}
+
+function isTokenFailure(r: GoogleSearchResult): boolean {
+  const kind = r.metadata.error?.kind;
+  return kind === "auth" || kind === "missing_token";
+}
 
 // ── Main search function ──────────────────────────────────────────────────────
 export async function searchGoogle(
@@ -80,7 +106,10 @@ export async function searchGoogle(
       error: err instanceof Error ? err.message : String(err),
       duration_ms: Date.now() - startTime,
     });
-    return emptySearchResult(query, err instanceof Error ? err.message : String(err));
+    return emptySearchResult(query, {
+      kind: apifyFailureKind(err),
+      message: err instanceof Error ? err.message : String(err),
+    });
   }
 }
 
@@ -97,6 +126,12 @@ export async function batchSearchGoogle(
     const batch = queries.slice(i, i + CONCURRENCY);
     const batchResults = await Promise.all(batch.map((q) => searchGoogle(q, options)));
     results.push(...batchResults);
+    // A missing or rejected token fails every query the same way, so stop instead of paying for the rest.
+    if (results.every(isTokenFailure)) {
+      const error = results[0].metadata.error;
+      for (const q of queries.slice(i + CONCURRENCY)) results.push(emptySearchResult(q, error));
+      break;
+    }
     // Small pause between batches to respect rate limits
     if (i + CONCURRENCY < queries.length) await sleep(500);
   }
@@ -177,7 +212,7 @@ function normalizeSearchResults(
   };
 }
 
-function emptySearchResult(query: string, error?: string): GoogleSearchResult {
+function emptySearchResult(query: string, error?: { kind: ApifyFailureKind; message: string }): GoogleSearchResult {
   return {
     query,
     organic_results: [],
@@ -190,6 +225,7 @@ function emptySearchResult(query: string, error?: string): GoogleSearchResult {
       actor_used: "none",
       from_cache: false,
       searched_at: new Date().toISOString(),
+      ...(error ? { error } : {}),
     },
   };
 }

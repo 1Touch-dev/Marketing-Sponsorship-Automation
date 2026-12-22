@@ -103,6 +103,11 @@ export async function runActor<T = Record<string, unknown>>(
       lastError = err instanceof Error ? err : new Error(String(err));
 
       if (err instanceof ApifyConfigError) throw err; // don't retry config errors
+      // A rejected token will not start working on a retry.
+      if (apifyFailureKind(err) === "auth") {
+        logger.warn("Apify rejected the API token", { actor: actorId, status: (err as { statusCode?: number }).statusCode });
+        throw new ApifyAuthError(`Apify rejected the API token (actor ${actorId})`);
+      }
 
       const isLast = attempt === retries;
       if (!isLast) {
@@ -163,6 +168,19 @@ export class ApifyConfigError extends Error {
 }
 export class ApifyRunError extends Error {
   constructor(msg: string) { super(msg); this.name = "ApifyRunError"; }
+}
+export class ApifyAuthError extends Error {
+  constructor(msg: string) { super(msg); this.name = "ApifyAuthError"; }
+}
+
+export type ApifyFailureKind = "missing_token" | "auth" | "failed";
+
+export function apifyFailureKind(err: unknown): ApifyFailureKind {
+  if (err instanceof ApifyConfigError) return "missing_token";
+  if (err instanceof ApifyAuthError) return "auth";
+  const status = (err as { statusCode?: unknown } | null)?.statusCode;
+  if (status === 401 || status === 403) return "auth";
+  return "failed";
 }
 
 // ── Utilities ─────────────────────────────────────────────────────────────────

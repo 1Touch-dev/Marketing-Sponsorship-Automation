@@ -9,6 +9,7 @@ import { StatusBadge } from "@/components/shared/status-badge";
 import { formatDate, truncate, cn } from "@/lib/utils";
 import { loadMetrics } from "@/lib/metrics/load";
 import { hojeFailedWorkflowsSince } from "@/lib/workflow-events";
+import { getRecentProposalInterests, hojeInterestsSince } from "@/lib/proposals/engagement";
 import { HojeDismissWorkflow } from "./hoje-dismiss-workflow";
 import {
   Building2,
@@ -63,6 +64,7 @@ const AUDIT_ACTION_LABELS: Record<string, string> = {
   "proposal.approve": "Proposal approved",
   "proposal.edited": "Proposal edited",
   "proposal.view": "Proposal viewed",
+  "proposal.interest_submitted": "Sponsor sent interest form",
   "proposal.submit_review": "Proposal submitted for review",
   "proposal.share_created": "Proposal share link created",
   "proposal.access_gate_enabled": "Proposal access protection enabled",
@@ -179,6 +181,9 @@ async function loadDashboard() {
       error: r.error?.message ?? null,
     }));
 
+  // Sponsor interest-form submissions from the last week, listed first on Hoje (no phone/email/message here).
+  const recentInterests = await getRecentProposalInterests(sb, tenantId, hojeInterestsSince());
+
   // Revenue from signed contracts
   // Found live-testing the 2026-09-23 dashboard fix: this selected
   // "total_value", a column that has never existed on contracts (the real
@@ -211,17 +216,6 @@ async function loadDashboard() {
         expired: tokens?.expiry_date ? (tokens.expiry_date as number) < Date.now() && !tokens?.refresh_token : false,
       };
     });
-
-  // Proposals sent this month
-  const thisMonthStart = new Date();
-  thisMonthStart.setDate(1);
-  thisMonthStart.setHours(0, 0, 0, 0);
-  const proposalsSentThisMonth = await sb
-    .from("emails")
-    .select("id", { count: "exact", head: true })
-    .eq("tenant_id", tenantId)
-    .eq("status", "sent")
-    .gte("created_at", thisMonthStart.toISOString());
 
   // Image generation job stats
   const imageJobStats = await sb.from("image_generation_jobs").select("status").eq("tenant_id", tenantId).then(r => {
@@ -265,8 +259,10 @@ async function loadDashboard() {
       pendingApprovals.error?.message
       ?? pendingFollowups.error?.message
       ?? failedWorkflows.error
+      ?? recentInterests.error
       ?? contractsError?.message
       ?? null,
+    interestRows: recentInterests.rows,
     waitingProposals: pendingApprovals.data ?? [],
     pendingFollowupRows: pendingFollowups.data ?? [],
     failedWorkflowRows: failedWorkflows.rows,
@@ -283,7 +279,7 @@ async function loadDashboard() {
     pipelineValueBrl: m.pipeline_value_brl.value ?? 0,
     pipelineCeilingBrl: pipelineExtra.ceiling ?? 0,
     pipelinePricedCount: pipelineExtra.priced_proposals ?? 0,
-    pipelineOpenCount: pipelineExtra.open_proposals ?? 0,
+    pipelineOpenCount: m.proposals_open_pipeline.value ?? 0,
     winRate: m.win_rate.value,
     winCount: m.win_rate.numerator ?? 0,
     decidedCount: m.win_rate.denominator ?? 0,
@@ -407,6 +403,13 @@ export default async function DashboardPage() {
     detail: string;
     dismissEventId?: string;
   }[] = [
+    ...d.interestRows.map((row) => ({
+      key: `interest-${row.id}`,
+      href: `/proposals/${row.proposal_id}#interest`,
+      kind: "Sponsor interest",
+      title: row.proposal_title || "Proposal",
+      detail: [row.contact_name, row.company].filter(Boolean).join(" · "),
+    })),
     ...(d.waitingProposals as { id: string; title: string | null; status: string | null; companies: unknown }[]).map((p) => ({
       key: `proposal-${p.id}`,
       href: `/proposals/${p.id}`,

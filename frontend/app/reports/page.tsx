@@ -131,7 +131,7 @@ export default async function ReportsPage() {
             </div>
             <div className="text-2xl font-bold text-amber-700">{sponsors.length}</div>
             <p className="text-xs text-muted-foreground mt-1">
-              {(pipelineProposals ?? []).length} more in pipeline · {m.contracts_active.value ?? 0} with a contract record
+              {m.proposals_open_pipeline.value ?? "—"} more in pipeline · {m.contracts_active.value ?? 0} with a contract record
             </p>
           </CardContent>
         </Card>
@@ -273,6 +273,11 @@ export default async function ReportsPage() {
               <div className="flex items-center gap-2 mb-3">
                 <TrendingUp className="h-4 w-4 text-blue-500" />
                 <h2 className="text-sm font-semibold">Pipeline — Nearing Contract</h2>
+                {(m.proposals_open_pipeline.value ?? 0) > pipelineProposals.length && (
+                  <Link href="/proposals" className="ml-auto text-xs text-muted-foreground hover:underline">
+                    Showing {pipelineProposals.length} of {m.proposals_open_pipeline.value}
+                  </Link>
+                )}
               </div>
               <Card>
                 <CardContent className="pt-4">

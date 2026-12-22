@@ -5,7 +5,7 @@
  */
 
 import { NextResponse } from "next/server";
-import { batchSearchGoogle } from "@/lib/intelligence/google-search";
+import { batchSearchGoogle, summarizeApifyFailure, type ApifySearchFailure } from "@/lib/intelligence/google-search";
 import { invokeClaude } from "@/lib/bedrock/client";
 import { recordAudit } from "@/lib/audit/log";
 import { logger } from "@/lib/monitoring/logger";
@@ -33,6 +33,7 @@ type GoodsSearchResult = {
   market_keywords: string[];
   related_categories: string[];
   apify_used: boolean;
+  apify_error: ApifySearchFailure | null;
   searched_at: string;
 };
 
@@ -61,6 +62,7 @@ export async function POST(req: Request) {
     // Run Apify searches
     let searchResults: Awaited<ReturnType<typeof batchSearchGoogle>> = [];
     let apifyUsed = false;
+    let apifyError: ApifySearchFailure | null = null;
     try {
       searchResults = await batchSearchGoogle(queries.slice(0, 4), {
         lang: "pt",
@@ -69,9 +71,12 @@ export async function POST(req: Request) {
         timeoutMs: 45_000,
       });
       apifyUsed = searchResults.some((r) => r.organic_results.length > 0);
+      apifyError = summarizeApifyFailure(searchResults);
     } catch (err) {
-      logger.warn("Apify search failed for goods-search", { query, error: String(err) });
+      apifyError = { kind: "failed", message: "Apify web search failed. Showing AI-only results." };
+      logger.warn("Apify search threw for goods-search", { query, error: String(err) });
     }
+    if (apifyError) logger.warn("Apify search failed for goods-search", { query, kind: apifyError.kind });
 
     const domains = searchResults
       .flatMap((r) => r.organic_results)
@@ -133,7 +138,7 @@ Return JSON ONLY:
       action: "intelligence.goods_search",
       entity_type: "system",
       entity_id: "system",
-      metadata: { query, location, companies_found: aiData.companies?.length ?? 0, apify_used: apifyUsed, duration_ms: Date.now() - startTime },
+      metadata: { query, location, companies_found: aiData.companies?.length ?? 0, apify_used: apifyUsed, apify_error_kind: apifyError?.kind ?? null, duration_ms: Date.now() - startTime },
     });
 
     const result: GoodsSearchResult = {
@@ -142,6 +147,7 @@ Return JSON ONLY:
       market_keywords: aiData.market_keywords ?? keywords.slice(0, 10),
       related_categories: aiData.related_categories ?? [],
       apify_used: apifyUsed,
+      apify_error: apifyError,
       searched_at: new Date().toISOString(),
     };
 

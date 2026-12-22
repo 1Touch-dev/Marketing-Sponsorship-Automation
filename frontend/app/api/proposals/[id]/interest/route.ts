@@ -6,6 +6,8 @@ import { recordAudit } from "@/lib/audit/log";
 import { logFingerprint } from "@/lib/identity/privacy";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 import { sharedProposalFor, validateLead } from "@/lib/proposals/share-access";
+import { isMissingMigration } from "@/lib/proposals/revision-store";
+import { logger } from "@/lib/monitoring/logger";
 
 export async function POST(req: NextRequest, { params }: { params: { id: string } }) {
   const rl = checkRateLimit(`interest:${getClientIp(req)}`, { max: 5, windowMs: 60_000 });
@@ -49,6 +51,12 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
     } as never)
     .select("id")
     .single();
+  // A real failure must not push the lead's personal details into the permanent audit log. Only a missing
+  // table or column (the migrations not applied yet) takes the old fallback below.
+  if (stored.error && !isMissingMigration(stored.error)) {
+    logger.error("proposal interest insert failed", { proposalId: params.id, error: stored.error.message });
+    return NextResponse.json({ error: "Could not record your message. Please try again." }, { status: 500 });
+  }
   const interestId = (stored.data as { id?: string } | null)?.id ?? null;
   await recordAudit({
     actor: externalActor(`proposal viewer: ${String(body.name ?? "unnamed").slice(0, 60)}`, `lead:${logFingerprint(body.email) ?? "anonymous"}`),

@@ -5,8 +5,11 @@ import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import {
-  Zap, Building2, TrendingUp, Loader2, Package, RefreshCw, Plus, CheckCircle2,
+  Zap, Building2, TrendingUp, Loader2, Package, RefreshCw, Plus, CheckCircle2, AlertTriangle,
 } from "lucide-react";
+import { isUsableCachedDiscovery } from "@/lib/intelligence/discovery-persist";
+
+type ApifyError = { kind: string; message: string };
 
 type DiscoveredCompetitor = {
   name: string; domain?: string; relationship: string;
@@ -29,12 +32,15 @@ type DiscoveryResult = {
   industry_graph?: { adjacent_industries?: string[]; suppliers?: string[] };
   coritiba_positioning?: { unique_angle?: string; top_prospects?: string[] };
   apify_used?: boolean;
+  apify_error?: ApifyError | null;
+  persisted?: boolean;
 };
 
 type IndustryResult = {
   brands?: Brand[];
   keywords?: string[];
   apify_used?: boolean;
+  apify_error?: ApifyError | null;
 };
 
 type GoodsResult = {
@@ -42,7 +48,18 @@ type GoodsResult = {
   market_keywords?: string[];
   related_categories?: string[];
   apify_used?: boolean;
+  apify_error?: ApifyError | null;
 };
+
+function ApifyWarning({ error }: { error?: ApifyError | null }) {
+  if (!error) return null;
+  return (
+    <div role="alert" className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+      <AlertTriangle className="h-3.5 w-3.5 mt-0.5 shrink-0" />
+      <span>{error.message}</span>
+    </div>
+  );
+}
 
 type Props = {
   companyId: string;
@@ -81,11 +98,14 @@ export function ApifyDiscoveryPanel({ companyId, companyName, industry, website,
   const [active, setActive] = useState<ActivePanel>(null);
   const [loading, setLoading] = useState(false);
 
-  const savedDiscovery = existingIntelligence?.competitor_discovery
+  const rawSavedDiscovery = existingIntelligence?.competitor_discovery
     ? ((existingIntelligence.competitor_discovery as Record<string, unknown>).data as DiscoveryResult)
     : null;
+  // An empty or AI-only run saved before the persistence rule existed does not count as a saved result.
+  const savedDiscovery = isUsableCachedDiscovery(rawSavedDiscovery) ? rawSavedDiscovery : null;
 
   const [discoveryResult, setDiscoveryResult] = useState<DiscoveryResult | null>(savedDiscovery);
+  const [lastRunPersisted, setLastRunPersisted] = useState<boolean | null>(null);
   const [industryResult, setIndustryResult] = useState<IndustryResult | null>(
     existingIntelligence?.industry_expansion as IndustryResult | null
   );
@@ -112,6 +132,7 @@ export function ApifyDiscoveryPanel({ companyId, companyName, industry, website,
       const d = await res.json() as DiscoveryResult & { error?: string };
       if (!res.ok) throw new Error(d.error ?? "Discovery failed");
       setDiscoveryResult(d);
+      setLastRunPersisted(typeof d.persisted === "boolean" ? d.persisted : null);
       router.refresh();
     } catch (e) { setError(e instanceof Error ? e.message : "Failed"); setActive(null); }
     finally { setLoading(false); }
@@ -186,7 +207,14 @@ export function ApifyDiscoveryPanel({ companyId, companyName, industry, website,
 
   return (
     <div className="space-y-4">
-      {savedDiscovery && (
+      {lastRunPersisted === false && (
+        <div className="text-xs text-muted-foreground bg-muted/40 border rounded-lg px-3 py-1.5">
+          Not saved: no live results this run. Run again to retry.
+          {savedDiscovery ? " The earlier saved results are kept." : ""}
+        </div>
+      )}
+
+      {savedDiscovery && lastRunPersisted !== false && (
         <div className="flex items-center gap-2 text-xs text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-1.5">
           <span className="font-medium">✓ Saved to database</span>
           {(() => {
@@ -251,14 +279,20 @@ export function ApifyDiscoveryPanel({ companyId, companyName, industry, website,
       {/* Competitor Discovery Results */}
       {active === "discover" && discoveryResult && !loading && (
         <div className="space-y-3">
+          <ApifyWarning error={discoveryResult.apify_error} />
           <div className="flex items-center gap-2 flex-wrap">
             <Badge variant={discoveryResult.apify_used ? "default" : "secondary"} className="text-[10px]">
               {discoveryResult.apify_used ? "⚡ Live Apify + AI" : "🤖 AI analysis only"}
             </Badge>
-            <span className="text-[10px] text-muted-foreground">
-              Click &quot;Add to Companies&quot; to save a competitor with status = <strong>competitor</strong>
-            </span>
+            {(discoveryResult.competitors ?? []).length > 0 && (
+              <span className="text-[10px] text-muted-foreground">
+                Click &quot;Add to Companies&quot; to save a competitor with status = <strong>competitor</strong>
+              </span>
+            )}
           </div>
+          {(discoveryResult.competitors ?? []).length === 0 && (
+            <p className="text-xs text-muted-foreground">No competitors found for this run.</p>
+          )}
           {(discoveryResult.competitors ?? []).map((c, i) => (
             <div key={i} className="rounded-lg border bg-card p-3 space-y-1.5">
               <div className="flex items-start justify-between gap-2">
@@ -304,6 +338,7 @@ export function ApifyDiscoveryPanel({ companyId, companyName, industry, website,
       {/* Industry Expansion Results */}
       {active === "industry" && industryResult && !loading && (
         <div className="space-y-2">
+          <ApifyWarning error={industryResult.apify_error} />
           <Badge variant={industryResult.apify_used ? "default" : "secondary"} className="text-[10px]">
             {industryResult.apify_used ? "⚡ Live Apify + AI" : "🤖 AI only"}
           </Badge>
@@ -333,6 +368,7 @@ export function ApifyDiscoveryPanel({ companyId, companyName, industry, website,
       {/* Goods/Services Results */}
       {active === "goods" && goodsResult && !loading && (
         <div className="space-y-2">
+          <ApifyWarning error={goodsResult.apify_error} />
           <div className="flex items-center gap-2 flex-wrap">
             <Badge variant={goodsResult.apify_used ? "default" : "secondary"} className="text-[10px]">
               {goodsResult.apify_used ? "⚡ Live Apify + AI" : "🤖 AI only"}
