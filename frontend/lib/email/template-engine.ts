@@ -33,18 +33,41 @@ const BRACKET_VAR_MAP: Record<string, keyof EmailTemplateVariables> = {
   gerente: "sender_name",
 };
 
+/** Stands in for an empty proposal link, so the cleanup only touches the spot where the link was. */
+const LINK_MARK = "\uE000proposal-link\uE000";
+const MARK = "\\uE000proposal-link\\uE000";
+/** A short label with no sentence punctuation, ending in ":" ("Confira a proposta:"). */
+const LABEL = "[^<>\\n:.!?\\uE000]{1,100}:";
+
+const EMPTY_LINK_CLEANUP: Array<[RegExp, string]> = [
+  // Anchors pointing at the missing link (or at nothing) become the marker.
+  [new RegExp(`<a\\b[^>]*\\bhref=(["'])\\s*(?:${MARK})?\\s*\\1[^>]*>[\\s\\S]*?<\\/a>`, "gi"), LINK_MARK],
+  [new RegExp(`${MARK}(?:[ \\t]*${MARK})+`, "g"), LINK_MARK],
+  // HTML: label paragraph right before a link-only paragraph; a paragraph that is only label + link; "Sentence. Label: link".
+  [new RegExp(`<p\\b[^>]*>\\s*${LABEL}\\s*<\\/p>\\s*<p\\b[^>]*>\\s*${MARK}\\s*<\\/p>`, "gi"), ""],
+  [new RegExp(`<p\\b[^>]*>\\s*(?:${LABEL})?\\s*${MARK}\\s*<\\/p>`, "gi"), ""],
+  [new RegExp(`([.!?])\\s+(?:${LABEL})?\\s*${MARK}\\s*(?=<\\/p>)`, "gi"), "$1"],
+  // Text: the same three shapes, line by line.
+  [new RegExp(`(?:^|\\n)[ \\t]*${LABEL}[ \\t]*\\r?\\n[ \\t]*${MARK}[ \\t]*(?=\\r?\\n|$)`, "g"), ""],
+  [new RegExp(`(?:^|\\n)[ \\t]*(?:${LABEL})?[ \\t]*${MARK}[ \\t]*(?=\\r?\\n|$)`, "g"), ""],
+  [new RegExp(`([.!?])[ \\t]+(?:${LABEL})?[ \\t]*${MARK}[ \\t]*(?=\\r?\\n|$)`, "g"), "$1"],
+  [new RegExp(`[ \\t]*${MARK}`, "g"), ""],
+];
+
 export function replaceTemplateVariables(
   text: string,
   vars: EmailTemplateVariables
 ): string {
+  const hasLink = Boolean(vars.proposal_link.trim());
+  const link = hasLink ? vars.proposal_link : LINK_MARK;
   const map: Record<string, string> = {
     company_name: vars.company_name,
     contact_name: vars.contact_name,
     nome_contato: vars.contact_name,
     contact_title: vars.contact_title,
     proposal_summary: vars.proposal_summary,
-    proposal_link: vars.proposal_link,
-    link_proposta: vars.proposal_link,
+    proposal_link: link,
+    link_proposta: link,
     sender_name: vars.sender_name,
     nome_gerente: vars.sender_name,
     sender_title: vars.sender_title,
@@ -60,21 +83,19 @@ export function replaceTemplateVariables(
   result = result.replace(BRACKET_VAR_PATTERN, (_, key: string) => {
     const varKey = BRACKET_VAR_MAP[key.toLowerCase()];
     if (!varKey) return `[${key}]`;
+    if (varKey === "proposal_link") return link;
     return vars[varKey] ?? `[${key}]`;
   });
   // Empty contact_name leaves "Prezado(a) ," — fix only that greeting, not CSS/HTML elsewhere.
   if (!vars.contact_name.trim()) {
     result = result.replace(/Prezado\(a\)\s+,/gi, "Prezado(a),");
   }
-  // Empty proposal_link (unfrozen wording or no share token) must not leave empty anchors or dangling "Confira a proposta:" lines.
-  if (!vars.proposal_link.trim()) {
+  // Empty proposal_link (unfrozen wording or no share token): drop the link and the "Confira a proposta:" label
+  // right next to it. Other headings ending in ":" (e.g. before a list) are left alone.
+  if (!hasLink) {
+    for (const [pattern, replacement] of EMPTY_LINK_CLEANUP) result = result.replace(pattern, replacement);
     result = result
-      .replace(/<a\b[^>]*\bhref=(["'])\s*\1[^>]*>[\s\S]*?<\/a>/gi, "")
-      .replace(/<p\b[^>]*>\s*[^<>:.!?]{1,100}:\s*<\/p>/gi, "")
-      .replace(/([.!?])\s+[^<>:.!?]{1,60}:\s*(?=<\/p>)/gi, "$1")
       .replace(/\s+(<\/p>)/gi, "$1")
-      .replace(/(?:^|\n)[ \t]*[^\n<>:.!?]{1,80}:[ \t]*(?=\r?\n|$)/g, "")
-      .replace(/([.!?])[ \t]+[^\n<>:.!?]{1,60}:[ \t]*(?=\r?\n|$)/g, "$1")
       .replace(/\n{3,}/g, "\n\n")
       .trim();
   }
