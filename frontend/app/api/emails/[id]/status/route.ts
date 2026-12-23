@@ -4,8 +4,7 @@ import { requirePermission } from "@/lib/auth/server-permission";
 import { recordAudit } from "@/lib/audit/log";
 import { recordMessageEventSafe } from "@/lib/messaging/store";
 import { userActor } from "@/lib/identity/actor";
-import { reservedRecipientBlock } from "@/lib/email/reserved-recipient";
-import { isDeliveredEmailStatus } from "@/lib/emails/status";
+import { setEmailApprovalStatus } from "@/lib/emails/status";
 
 export const runtime = "nodejs";
 
@@ -16,42 +15,22 @@ export async function PATCH(req: Request, ctx: { params: { id: string } }) {
   const body = await req.json().catch(() => ({}));
   const { status } = body as { status?: string };
 
-  if (!status || !["approved", "rejected"].includes(status)) {
+  if (status !== "approved" && status !== "rejected") {
     return NextResponse.json({ error: "Invalid status" }, { status: 400 });
   }
 
   const sb = supabaseAdmin();
-
-  const { data: existing, error: loadErr } = await sb
-    .from("emails")
-    .select("id, recipient, status")
-    .eq("id", ctx.params.id)
-    .eq("tenant_id", auth.user.tenant_id)
-    .maybeSingle();
-  if (loadErr || !existing) {
-    return NextResponse.json({ error: loadErr?.message ?? "Email not found" }, { status: loadErr ? 500 : 404 });
+  const res = await setEmailApprovalStatus(sb, {
+    tenantId: auth.user.tenant_id,
+    emailId: ctx.params.id,
+    decision: status,
+  });
+  if (!res.ok) {
+    return NextResponse.json(
+      res.code ? { error: res.error, code: res.code } : { error: res.error },
+      { status: res.status },
+    );
   }
-
-  if (isDeliveredEmailStatus((existing as { status?: string }).status)) {
-    return NextResponse.json({ error: "Email already sent" }, { status: 409 });
-  }
-
-  if (status === "approved") {
-    const reserved = reservedRecipientBlock(String((existing as { recipient?: string }).recipient ?? ""));
-    if (reserved) {
-      return NextResponse.json({ error: reserved.message, code: reserved.code }, { status: 409 });
-    }
-  }
-
-  const { data, error } = await sb
-    .from("emails")
-    .update({ status })
-    .eq("id", ctx.params.id)
-    .eq("tenant_id", auth.user.tenant_id)
-    .select("id, status")
-    .single();
-
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
 
   if (status === "approved") {
     await recordMessageEventSafe(sb, auth.user.tenant_id, ctx.params.id, {
@@ -67,5 +46,5 @@ export async function PATCH(req: Request, ctx: { params: { id: string } }) {
     actor_email: auth.user.email,
   });
 
-  return NextResponse.json({ data });
+  return NextResponse.json({ data: res.data });
 }

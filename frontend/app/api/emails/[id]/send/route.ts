@@ -19,7 +19,11 @@ import {
   sendApprovedResultToResponse,
   type EmailSendRow,
 } from "@/lib/mail/send-approved";
-import { isDeliveredEmailStatus } from "@/lib/emails/status";
+import {
+  commitDraftApprovalUpdate,
+  emailApprovalConflict,
+  isDeliveredEmailStatus,
+} from "@/lib/emails/status";
 import { checkEmailPublicProposalLinks } from "@/lib/proposals/frozen";
 
 export const runtime = "nodejs";
@@ -160,6 +164,15 @@ async function postHandler(req: Request, ctx: { params: { id: string } }) {
 
   // Approve path: content OK + Pipedrive note only (no SES).
   if (mode === "draft") {
+    const initialStatus = String(email.status ?? "");
+    const approvalConflict = emailApprovalConflict(initialStatus);
+    if (approvalConflict) {
+      return NextResponse.json(
+        { error: approvalConflict.error, code: approvalConflict.code },
+        { status: approvalConflict.status },
+      );
+    }
+
     const { hasUnresolvedVariables } = await import("@/lib/email/template-engine");
     const bodyToCheck = (email.body_html ?? "") + (email.body_text ?? "") + (email.subject ?? "");
     const unresolvedPlaceholders = hasUnresolvedVariables(bodyToCheck);
@@ -201,23 +214,24 @@ async function postHandler(req: Request, ctx: { params: { id: string } }) {
       activity_id = pdResult.activity_id;
       pdError = pdResult.error ?? null;
 
-      const { data: updatedRow, error: updErr } = await sb
-        .from("emails")
-        .update({
-          status: "approved",
-          approved_at: new Date().toISOString(),
-          metadata: {
-            ...(email.metadata as Record<string, unknown> ?? {}),
-            pipedrive_activity_id: activity_id,
-            pipedrive_error: pdError ?? null,
-          },
-        })
-        .eq("id", email.id)
-        .eq("tenant_id", auth.user.tenant_id)
-        .select("*")
-        .single();
-      if (updErr) throw new Error(updErr.message);
-      updated = updatedRow;
+      const commit = await commitDraftApprovalUpdate(sb, {
+        tenantId: auth.user.tenant_id,
+        emailId: email.id,
+        expectedStatus: initialStatus,
+        metadata: {
+          ...(email.metadata as Record<string, unknown> ?? {}),
+          pipedrive_activity_id: activity_id,
+          pipedrive_error: pdError ?? null,
+        },
+      });
+      if (!commit.ok) {
+        if (eventId) await failWorkflow(eventId, commit.error);
+        return NextResponse.json(
+          commit.code ? { error: commit.error, code: commit.code } : { error: commit.error },
+          { status: commit.status },
+        );
+      }
+      updated = commit.data;
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       if (eventId) await failWorkflow(eventId, message);
