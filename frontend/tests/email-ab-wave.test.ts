@@ -303,6 +303,78 @@ test("EAB-05 crash re-run: already-sent email is not sent again", async () => {
   assert.equal(tables.email_ab_assignments[0].status, "sent");
 });
 
+for (const delivered of ["opened", "replied"] as const) {
+  test(`EAB-05 crash re-run: ${delivered} email is not sent again`, async () => {
+    const tables: Record<string, any[]> = { contacts: [] };
+    const testId = seedTest(tables);
+    tables.emails = [
+      {
+        id: `email-${delivered}`,
+        tenant_id: T,
+        status: delivered,
+        sent_at: "2026-01-01T00:00:00Z",
+        recipient: "1@t.com",
+        subject: "Hello A",
+        body_html: "<p>Hi</p>",
+      },
+    ];
+    tables.email_ab_assignments = [
+      {
+        id: "a1",
+        tenant_id: T,
+        ab_test_id: testId,
+        email: "1@t.com",
+        variant: "A",
+        wave: "test",
+        status: "queued",
+        email_id: `email-${delivered}`,
+        attempt_count: 1,
+        created_at: "2026-01-01T00:00:01Z",
+      },
+    ];
+    const sb = db(tables);
+    let sends = 0;
+    const summary = await runWaveBatch({
+      sb,
+      tenantId: T,
+      testId,
+      wave: "test",
+      actor,
+      actorUserId: ACTOR_USER_ID,
+      actorEmail: ACTOR_EMAIL,
+      appUrl: "https://app.test",
+      limit: 5,
+      sendFn: async () => {
+        sends += 1;
+        return { ok: false, status: 409, error: "Email already sent" };
+      },
+    });
+    assert.equal(sends, 0, `must not call SES again for ${delivered} email`);
+    assert.equal(summary.sent, 1);
+    assert.equal(summary.failed, 0);
+    assert.equal(tables.email_ab_assignments[0].status, "sent");
+    assert.equal(tables.emails[0].status, delivered, "email status must not be rewritten");
+  });
+
+  test(`materializeEmail returns a ${delivered} row unchanged`, async () => {
+    const tables: Record<string, any[]> = {
+      emails: [{ id: "email-d", tenant_id: T, status: delivered, recipient: "a@t.com", subject: "x", body_html: "<p>x</p>" }],
+    };
+    const result = await materializeEmail(db(tables), {
+      tenantId: T,
+      testId: "t1",
+      assignment: { id: "asg-1", email: "a@t.com", email_id: "email-d", variant: "A", wave: "test" },
+      test: { subject_a: "A", body_a: "a", subject_b: "B", body_b: "b" },
+      appUrl: "https://app.test",
+      actorUserId: ACTOR_USER_ID,
+      actorEmail: ACTOR_EMAIL,
+    });
+    assert.ok("email" in result);
+    assert.equal(result.email.status, delivered);
+    assert.equal(tables.emails[0].status, delivered);
+  });
+}
+
 test("create-time placeholder allowlist keeps {{nome}} but rejects {{company}}", () => {
   assert.deepEqual(unresolvedExcludingMergeTokens("Hi {{nome}}"), []);
   assert.deepEqual(unresolvedExcludingMergeTokens("Hi [Nome]"), []);

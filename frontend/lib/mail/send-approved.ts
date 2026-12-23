@@ -178,8 +178,7 @@ export async function sendApprovedEmail(input: SendApprovedInput): Promise<SendA
     .update({ status: "sending" })
     .eq("id", email.id)
     .eq("tenant_id", tenantId)
-    .neq("status", "sent")
-    .neq("status", "sending")
+    .eq("status", "approved")
     .select("id")
     .maybeSingle();
   if (!claimed) {
