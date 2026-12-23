@@ -11,6 +11,7 @@ import { proposalPrompt, barterTermsInstructionBlock, nilTermsInstructionBlock, 
 import { requirePermission } from "@/lib/auth/server-permission";
 import { resolveClubContext } from "@/lib/tenants/club-context";
 import { soldOutLines, type InventoryLike } from "@/lib/inventory/availability";
+import { packagePromptBlock } from "@/lib/inventory/package-summary";
 import { userActor } from "@/lib/identity/actor";
 import { idempotent } from "@/lib/idempotency";
 import { meetingLinkForUser } from "@/lib/proposals/meeting-link";
@@ -93,15 +94,7 @@ async function postHandler(req: Request) {
       ? await sb.from("campaigns").select("id, title, summary").eq("id", body.campaign_id).eq("tenant_id", auth.user.tenant_id).maybeSingle()
       : { data: null };
 
-    // Build inventory package summary for the AI
-    const packageLines = inventoryLines.length > 0
-      ? inventoryLines.map(l => `- ${l.name} × ${l.quantity} (${l.scope}${l.slot_timing ? " / " + l.slot_timing : ""})${l.price_agreed ? " — R$" + l.price_agreed.toLocaleString("pt-BR") : ""}`)
-      : [];
-    const packageTotal = inventoryLines.reduce((s, l) => s + (l.price_agreed ?? 0) * l.quantity, 0);
-
-    const inventoryContext = packageLines.length > 0
-      ? `\n\nSPONSORSHIP PACKAGE SELECTED (use these exact items in the proposal):\n${packageLines.join("\n")}${packageTotal > 0 ? `\nPackage total: R$${packageTotal.toLocaleString("pt-BR")}` : ""}`
-      : "";
+    const inventoryContext = packagePromptBlock(inventoryLines);
 
     // Differentiator personalisation context
     let diffContext = "";
