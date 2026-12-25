@@ -1,6 +1,5 @@
 import { reservedRecipientBlock } from "../email/reserved-recipient";
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Sb = any;
 
 /** Outbound statuses that mean the message already left via SES (or was replied to). */
