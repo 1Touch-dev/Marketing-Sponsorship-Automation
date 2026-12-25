@@ -8,6 +8,8 @@ import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 import { sharedProposalFor, validateLead } from "@/lib/proposals/share-access";
 import { isMissingMigration } from "@/lib/proposals/revision-store";
 import { logger } from "@/lib/monitoring/logger";
+import { notifyInterestSubmitted } from "@/lib/proposals/interest-notify";
+import { resolveAppUrl } from "@/lib/url";
 
 export async function POST(req: NextRequest, { params }: { params: { id: string } }) {
   const rl = checkRateLimit(`interest:${getClientIp(req)}`, { max: 5, windowMs: 60_000 });
@@ -49,7 +51,7 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
       ...(variant ? { variant } : {}),
       ...(visitorKey ? { visitor_key: visitorKey } : {}),
     } as never)
-    .select("id")
+    .select("id, created_at")
     .single();
   // A real failure must not push the lead's personal details into the permanent audit log. Only a missing
   // table or column (the migrations not applied yet) takes the old fallback below.
@@ -57,7 +59,8 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
     logger.error("proposal interest insert failed", { proposalId: params.id, error: stored.error.message });
     return NextResponse.json({ error: "Could not record your message. Please try again." }, { status: 500 });
   }
-  const interestId = (stored.data as { id?: string } | null)?.id ?? null;
+  const storedRow = stored.data as { id?: string; created_at?: string } | null;
+  const interestId = storedRow?.id ?? null;
   await recordAudit({
     actor: externalActor(`proposal viewer: ${String(body.name ?? "unnamed").slice(0, 60)}`, `lead:${logFingerprint(body.email) ?? "anonymous"}`),
     tenant_id: tenantId,
@@ -82,6 +85,25 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
       } as never)
       .eq("proposal_id", params.id)
       .eq("visitor_key" as "id", body.visitor_key as unknown as string);
+  }
+
+  // Only a stored submission is announced, and a failed email never fails the form.
+  if (interestId) {
+    try {
+      await notifyInterestSubmitted(sb, {
+        tenantId,
+        proposalId: params.id,
+        interestId,
+        email: lead.email,
+        contactName: lead.name,
+        company: lead.company,
+        variant,
+        createdAt: storedRow?.created_at ?? new Date().toISOString(),
+        appUrl: resolveAppUrl(req),
+      });
+    } catch (err) {
+      logger.warn("interest notification failed", { proposalId: params.id, error: String(err) });
+    }
   }
 
   return NextResponse.json({ ok: true });

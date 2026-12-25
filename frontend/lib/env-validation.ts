@@ -31,6 +31,7 @@ export function validateEnv(): { valid: boolean; statuses: EnvStatus[]; summary:
     { key: "MS_GRAPH_CLIENT_ID", required: false, hint: "App registration client id (Mail.Read application permission)." },
     { key: "MS_GRAPH_CLIENT_SECRET", required: false, hint: "App client secret — set on the server only, never commit." },
     { key: "MS_GRAPH_MAILBOX", required: false, hint: "Default patrocinios@coritiba.com.br" },
+    { key: "INTEREST_NOTIFY_EMAIL", required: false, hint: "Who gets the interest-form alert. Default patrocinios@coritiba.com.br" },
     { key: "TWENTY_API_KEY", required: false, hint: "Optional second CRM. Empty means Coxa does not push to Twenty." },
     { key: "TWENTY_BASE_URL", required: false, hint: "Twenty origin, default http://localhost:3200" },
     { key: "NEXTAUTH_SECRET", required: false },
