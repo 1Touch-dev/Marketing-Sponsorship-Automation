@@ -45,6 +45,7 @@ export function EmailActions({ email }: { email: EmailRow }) {
 
   const isSent = isDeliveredEmailStatus(email.status);
   const isApproved = email.status === "approved";
+  const isSending = email.status === "sending";
   const reservedRecipient = isReservedRecipientDomain(email.recipient ?? "");
 
   // Inbound messages (Phase 2 reply capture) are read-only here — approve/
@@ -299,6 +300,8 @@ export function EmailActions({ email }: { email: EmailRow }) {
           <CardDescription>
             {isSent
               ? "Delivered via Amazon SES (and logged to Pipedrive when that succeeds)."
+              : isSending
+              ? "Send in progress (or awaiting reconciliation) — approval and send actions are locked."
               : isApproved
               ? "Content approved. Send email delivers it to the recipient via Amazon SES. Test sends a Gmail preview copy only."
               : "Approve marks content OK and logs to Pipedrive. It does not email the recipient."}
@@ -336,10 +339,16 @@ export function EmailActions({ email }: { email: EmailRow }) {
 
           <Button
             onClick={() => call("draft")}
-            disabled={!!busy || isSent || reservedRecipient}
+            disabled={!!busy || isSent || isSending || reservedRecipient}
             variant="outline"
             className="w-full"
-            title={reservedRecipient ? "Reserved/test recipient domain" : undefined}
+            title={
+              reservedRecipient
+                ? "Reserved/test recipient domain"
+                : isSending
+                  ? "Email is currently sending"
+                  : undefined
+            }
           >
             {busy === "draft" ? "Approving…" : "Approve & log to Pipedrive"}
           </Button>
@@ -347,13 +356,15 @@ export function EmailActions({ email }: { email: EmailRow }) {
           <div className="flex gap-2">
             <Button
               onClick={() => call("send")}
-              disabled={!!busy || isSent || !isApproved || reservedRecipient}
+              disabled={!!busy || isSent || isSending || !isApproved || reservedRecipient}
               title={
                 reservedRecipient
                   ? "Reserved/test recipient domain"
-                  : !isApproved && !isSent
-                    ? "Approve the email first"
-                    : undefined
+                  : isSending
+                    ? "Email is currently sending"
+                    : !isApproved && !isSent
+                      ? "Approve the email first"
+                      : undefined
               }
               className="flex-1"
             >

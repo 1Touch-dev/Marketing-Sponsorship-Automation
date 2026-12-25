@@ -154,13 +154,33 @@ export async function materializeEmail(
       if (isDeliveredEmailStatus(existing.status)) return { email: existing as EmailSendRow };
       if (existing.status === "approved") return { email: existing as EmailSendRow };
       if (existing.status === "draft" || existing.status === "pending_approval") {
+        const priorStatus = String(existing.status);
         const approvedAt = existing.approved_at ?? new Date().toISOString();
-        await sb
+        const { data: promoted } = await sb
           .from("emails")
           .update({ status: "approved", approved_at: approvedAt })
           .eq("id", existing.id)
-          .eq("tenant_id", opts.tenantId);
-        return { email: { ...(existing as EmailSendRow), status: "approved", approved_at: approvedAt } };
+          .eq("tenant_id", opts.tenantId)
+          .eq("status", priorStatus)
+          .select("*")
+          .maybeSingle();
+        if (promoted) return { email: promoted as EmailSendRow };
+        const { data: refreshed } = await sb
+          .from("emails")
+          .select("*")
+          .eq("id", existing.id)
+          .eq("tenant_id", opts.tenantId)
+          .maybeSingle();
+        if (refreshed) {
+          if (
+            isDeliveredEmailStatus(refreshed.status) ||
+            refreshed.status === "approved" ||
+            refreshed.status === "sending"
+          ) {
+            return { email: refreshed as EmailSendRow };
+          }
+          return { skip: `email_status_${refreshed.status}` };
+        }
       }
       if (existing.status === "sending") {
         // Never reset sending → approved (blocks double-send after unconfirmed SES).

@@ -74,6 +74,44 @@ test("replaceTemplateVariables strips empty anchors and dangling link labels whe
   assert.match(withLinkHtml, /<a href="https:\/\/example\.com\/proposals\/view\/tok1">/);
 });
 
+test("replaceTemplateVariables keeps a heading before a list and drops only the link line when proposal_link is empty", () => {
+  const noLink = { ...emptyContact, contact_name: "Bruno", proposal_link: "" };
+  const outputs: string[] = [];
+  const render = (tpl: string) => {
+    const out = replaceTemplateVariables(tpl, noLink);
+    outputs.push(out);
+    return out;
+  };
+
+  const listHtml = `<p>Nossos pacotes incluem:</p><ul><li>Placa LED</li><li>Camisa</li></ul><p>Confira a proposta: <a href="{{proposal_link}}">{{proposal_link}}</a></p>`;
+  assert.equal(render(listHtml), `<p>Nossos pacotes incluem:</p><ul><li>Placa LED</li><li>Camisa</li></ul>`);
+
+  const listText = "Nossos pacotes incluem:\n- Placa LED\n- Camisa\n\nConfira a proposta: {{proposal_link}}";
+  assert.equal(render(listText), "Nossos pacotes incluem:\n- Placa LED\n- Camisa");
+
+  assert.equal(render("Próximos passos:\n- Reunião"), "Próximos passos:\n- Reunião");
+  assert.equal(render("<p>Próximos passos:</p><ul><li>Reunião</li></ul>"), "<p>Próximos passos:</p><ul><li>Reunião</li></ul>");
+
+  assert.equal(render("Olá Bruno.\n\nConfira a proposta:\n{{proposal_link}}\n\nAtenciosamente,\nAna"), "Olá Bruno.\n\nAtenciosamente,\nAna");
+  assert.equal(
+    render(`<p>Olá Bruno.</p><p>Veja:</p><p><a href="{{proposal_link}}">{{proposal_link}}</a></p><p>Atenciosamente</p>`),
+    `<p>Olá Bruno.</p><p>Atenciosamente</p>`,
+  );
+
+  assert.equal(render("Olá Bruno.\nConfira: [Link]\nAtenciosamente"), "Olá Bruno.\nAtenciosamente");
+  assert.equal(render("Proposta {{link_proposta}} para Acme"), "Proposta para Acme");
+
+  for (const out of outputs) assert.doesNotMatch(out, /\uE000/);
+
+  const withLink = replaceTemplateVariables(listHtml, { ...noLink, proposal_link: "https://example.com/proposals/view/tok1" });
+  assert.match(withLink, /<p>Nossos pacotes incluem:<\/p><ul>/);
+  assert.match(withLink, /Confira a proposta: <a href="https:\/\/example\.com\/proposals\/view\/tok1">/);
+  assert.match(
+    replaceTemplateVariables("Confira: [Link]", { ...noLink, proposal_link: "https://example.com/p" }),
+    /^Confira: https:\/\/example\.com\/p$/,
+  );
+});
+
 test("email prompts omit proposal link instructions when proposalLink is empty", () => {
   const company = { company_name: "Acme" };
   for (const build of [outreachEmailPrompt, negotiationEmailPrompt, barterEmailPrompt]) {

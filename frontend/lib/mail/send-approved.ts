@@ -131,6 +131,15 @@ export async function sendApprovedEmail(input: SendApprovedInput): Promise<SendA
     };
   }
 
+  if (email.status === "sending") {
+    return {
+      ok: false,
+      status: 409,
+      error: "Email is already sending — wait for delivery or reconcile before retrying.",
+      code: "email_sending",
+    };
+  }
+
   if (email.status !== "approved") {
     return {
       ok: false,
