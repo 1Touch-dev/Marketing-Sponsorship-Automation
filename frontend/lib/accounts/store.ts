@@ -121,6 +121,26 @@ export async function loadCompanyIndex(sb: Sb, tenantId: string): Promise<Compan
   return (res.data ?? []) as CompanyKey[];
 }
 
+const INDEX_PAGE = 1000;
+
+/** Every company of a tenant, read page by page. Fails rather than returning a partial list. */
+export async function loadFullCompanyIndex(sb: Sb, tenantId: string): Promise<WriteResult<CompanyKey[]>> {
+  const rows: CompanyKey[] = [];
+  let columns = KEY_COLUMNS;
+  for (let from = 0; ; from += INDEX_PAGE) {
+    const page = () => sb.from("companies").select(columns).eq("tenant_id", tenantId).order("id", { ascending: true }).range(from, from + INDEX_PAGE - 1);
+    let res = await page();
+    if (res.error && columns === KEY_COLUMNS && isMissingMigration(res.error)) {
+      columns = KEY_COLUMNS_LEGACY;
+      res = await page();
+    }
+    if (res.error) return { ok: false, status: 500, error: res.error.message };
+    const batch = (res.data ?? []) as CompanyKey[];
+    rows.push(...batch);
+    if (batch.length < INDEX_PAGE) return { ok: true, value: rows };
+  }
+}
+
 /**
  * For code that creates companies on its own (agents, imports): the record a
  * new organization already is, if it is the same entity as one on file.

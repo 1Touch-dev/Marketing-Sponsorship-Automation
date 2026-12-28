@@ -34,6 +34,8 @@ export const companyCreateSchema = z.object({
   relationship_to_parent: z.enum(["subsidiary", "division", "operation", "brand", "branch"]).optional().nullable(),
   /** Set to create anyway after being told a likely duplicate exists. */
   confirm_distinct: z.boolean().optional(),
+  /** Set to get back an existing company with the same name or domain instead of creating one. */
+  skip_existing: z.boolean().optional(),
 });
 export type CompanyCreateInput = z.infer<typeof companyCreateSchema>;
 

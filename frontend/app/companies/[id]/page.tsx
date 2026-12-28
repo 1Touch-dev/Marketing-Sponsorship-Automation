@@ -26,14 +26,17 @@ import { RefetchLogoButton } from "./refetch-logo-button";
 import { DeleteCompanyButton } from "./delete-company-button";
 import { RoleGate } from "@/components/auth/role-gate";
 import { CompanyDetailTabs } from "@/components/companies/company-detail-tabs";
+import { parseCompanySubTab, parseCompanyTab } from "@/lib/companies/detail-tabs";
 import { LogoArtworkPanel } from "./logo-artwork-panel";
 
 export const dynamic = "force-dynamic";
 
 export default async function CompanyDetailPage({
   params,
+  searchParams,
 }: {
   params: { id: string };
+  searchParams?: { tab?: string | string[]; sub?: string | string[] };
 }) {
   const sb = supabaseAdmin();
   const tenantId = await resolveTenantId();
@@ -132,6 +135,7 @@ export default async function CompanyDetailPage({
       <LogoArtworkPanel companyId={company.id} />
 
       <CompanyDetailTabs
+        initialTab={parseCompanyTab(searchParams?.tab)}
         overview={
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
             <div className="lg:col-span-2 space-y-6">
@@ -277,6 +281,7 @@ export default async function CompanyDetailPage({
                 intelligence={intelligence}
                 intelligenceUpdatedAt={(company as Record<string, unknown>).intelligence_updated_at as string | null}
                 competitors={competitors}
+                initialSubTab={parseCompanySubTab(searchParams?.sub)}
               />
 
               {competitors.length > 0 && (

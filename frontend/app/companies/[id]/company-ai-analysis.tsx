@@ -12,6 +12,7 @@ import {
   UserPlus, CheckCheck,
 } from "lucide-react";
 import { ApifyDiscoveryPanel } from "@/components/intelligence/apify-discovery-panel";
+import { COMPANY_SUB_TABS, writeTabParam, type CompanySubTab } from "@/lib/companies/detail-tabs";
 import { useToast } from "@/components/ui/toaster";
 
 type EnrichProviderHealth = {
@@ -36,10 +37,12 @@ interface Props {
   intelligence: Record<string, unknown> | null;
   intelligenceUpdatedAt?: string | null;
   competitors: string[];
+  initialSubTab?: CompanySubTab;
 }
 
 export function CompanyAIAnalysis({
   companyId, companyName, industry, website, notes, intelligence, intelligenceUpdatedAt, competitors: rawCompetitors,
+  initialSubTab = "intelligence",
 }: Props) {
   const { toast } = useToast();
   const [loading, setLoading] = useState(false);
@@ -67,7 +70,11 @@ export function CompanyAIAnalysis({
       ? { domain: enrichData.domain as string | undefined, source: (enrichData.domain_resolution as Record<string, unknown> | null)?.source as string | undefined }
       : null
   );
-  const [activeTab, setActiveTab] = useState<"intelligence" | "competitors" | "scrape" | "serp" | "discover" | "contacts">("intelligence");
+  const [activeTab, setActiveTabState] = useState<CompanySubTab>(initialSubTab);
+  const setActiveTab = useCallback((next: CompanySubTab) => {
+    setActiveTabState(next);
+    writeTabParam("sub", next);
+  }, []);
   const [savedContactEmails, setSavedContactEmails] = useState<Set<string>>(new Set());
   const [savingContacts, setSavingContacts] = useState(false);
   const [needsManualDomain, setNeedsManualDomain] = useState(false);
@@ -346,7 +353,7 @@ export function CompanyAIAnalysis({
         {/* Tabs */}
         {(data || enrichData) && (
           <div className="flex gap-1 mt-2 flex-wrap">
-            {(["intelligence", "competitors", "scrape", "serp", "discover", "contacts"] as const).map(tab => (
+            {COMPANY_SUB_TABS.map(tab => (
               <button key={tab} onClick={() => setActiveTab(tab)}
                 className={`px-3 py-1 rounded-md text-xs font-medium transition-colors capitalize ${activeTab === tab ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground hover:bg-accent"}`}>
                 {tab === "competitors" ? `Competitors (${competitors.length})` :
