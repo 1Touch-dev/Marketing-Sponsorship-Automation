@@ -66,6 +66,7 @@ export function ShareLinkDisplay({
           proposalId={proposalId}
           label="Congelar texto aprovado"
           fallbackText="Texto aprovado ainda não congelado"
+          fallbackClassName="text-xs text-amber-300"
           className="gap-1.5 bg-amber-500 hover:bg-amber-600 text-slate-950"
         />
       );

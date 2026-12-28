@@ -8,7 +8,7 @@ import { ContentWrapper } from "@/components/shared/content-wrapper";
 import { GlobalSearch } from "@/components/shared/global-search";
 import { QuickActionsFAB } from "@/components/shared/quick-actions";
 import { UserRoleProvider } from "@/lib/auth/use-user-role";
-import { isPublicPath } from "@/lib/auth/public-surface";
+import { shellMode } from "@/lib/auth/shell-mode";
 
 export function AppShell({
   children,
@@ -22,13 +22,7 @@ export function AppShell({
   crestUrl?: string | null;
 }) {
   const pathname = usePathname();
-  // Public marketing / share / portal / login: no staff chrome.
-  // /proposals/[id]/view and /deck need a staff session but still strip the
-  // sidebar so a shared admin link does not show Relacionamentos.
-  const hideStaffChrome =
-    !!isPublicPath(pathname) ||
-    /^\/proposals\/[^/]+\/view$/.test(pathname) ||
-    /^\/proposals\/[^/]+\/deck$/.test(pathname);
+  const mode = shellMode(pathname);
 
   useEffect(() => {
     function onOpen() { /* handled inside GlobalSearch */ }
@@ -36,8 +30,15 @@ export function AppShell({
     return () => window.removeEventListener("open-global-search", onOpen);
   }, []);
 
-  if (hideStaffChrome) {
+  // Public marketing / share / portal / login: no staff chrome.
+  if (mode === "public") {
     return <>{children}</>;
+  }
+
+  // /proposals/[id]/view and /deck need a staff session and role but still
+  // strip the sidebar so a shared admin link does not show Relacionamentos.
+  if (mode === "staff-fullscreen") {
+    return <UserRoleProvider>{children}</UserRoleProvider>;
   }
 
   return (

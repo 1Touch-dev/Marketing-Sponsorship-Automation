@@ -93,27 +93,26 @@ export function ProposalShareButton({
   if (!sponsorReady) {
     return (
       <div className="flex items-center gap-1.5 flex-wrap">
-        {needsFreeze ? (
+        {needsFreeze && (
           <FreezeWordingButton
             proposalId={proposalId}
             variant="outline"
             label="Freeze to Share"
             fallbackText="Unfrozen — ask an approver to freeze"
           />
-        ) : (
-          <Button
-            asChild
-            variant="outline"
-            size="sm"
-            className="gap-1.5"
-            title="Public sponsor link unlocks after approval; open the internal view to preview."
-          >
-            <Link href={`/proposals/${proposalId}/view`} target="_blank">
-              <Eye className="h-3.5 w-3.5" />
-              Internal Preview
-            </Link>
-          </Button>
         )}
+        <Button
+          asChild
+          variant="outline"
+          size="sm"
+          className="gap-1.5"
+          title="Public sponsor link unlocks after approval; open the internal view to preview."
+        >
+          <Link href={`/proposals/${proposalId}/view`} target="_blank">
+            <Eye className="h-3.5 w-3.5" />
+            Internal Preview
+          </Link>
+        </Button>
         {token && (
           <Button
             variant="ghost"

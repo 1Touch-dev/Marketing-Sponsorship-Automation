@@ -13,6 +13,7 @@ interface FreezeWordingButtonProps {
   variant?: "default" | "outline" | "secondary";
   label?: string;
   fallbackText?: string;
+  fallbackClassName?: string;
   className?: string;
 }
 
@@ -22,6 +23,7 @@ export function FreezeWordingButton({
   variant = "default",
   label = "Freeze approved wording",
   fallbackText,
+  fallbackClassName = "text-xs text-amber-800 dark:text-amber-300",
   className,
 }: FreezeWordingButtonProps) {
   const router = useRouter();
@@ -62,7 +64,7 @@ export function FreezeWordingButton({
       permission="approve_proposal"
       fallback={
         fallbackText ? (
-          <span className="text-xs text-amber-800 dark:text-amber-300">{fallbackText}</span>
+          <span className={fallbackClassName}>{fallbackText}</span>
         ) : null
       }
     >
