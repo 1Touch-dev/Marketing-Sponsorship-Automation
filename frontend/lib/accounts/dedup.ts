@@ -193,6 +193,18 @@ export function canonicalOf(company: CompanyKey, index: CompanyKey[]): CompanyKe
   return index.find((c) => c.id === company.duplicate_of_id) ?? company;
 }
 
+/** A company already on file with the same name or the same domain. */
+export function findExistingCompany(probe: Omit<CompanyKey, "id">, index: CompanyKey[]): CompanyKey | null {
+  const name = normalizeName(probe.company_name);
+  const qualifier = qualifierOf(probe.company_name);
+  const domain = domainOf({ id: "(new)", ...probe });
+  const match = index.find((c) => {
+    if (domain && domainOf(c) === domain) return true;
+    return name !== "" && normalizeName(c.company_name) === name && qualifierOf(c.company_name) === qualifier;
+  });
+  return match ? canonicalOf(match, index) : null;
+}
+
 export interface DuplicateGroup {
   kind: "same_entity" | "related";
   members: CompanyKey[];

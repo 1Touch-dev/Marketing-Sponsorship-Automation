@@ -2,8 +2,7 @@
 
 import { useState, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
-
-type TabKey = "overview" | "crm" | "intelligence" | "outreach";
+import { writeTabParam, type CompanyTab as TabKey } from "@/lib/companies/detail-tabs";
 
 const TABS: Array<{ key: TabKey; label: string }> = [
   { key: "overview", label: "Overview" },
@@ -26,8 +25,9 @@ export function CompanyDetailTabs({
   crm,
   intelligence,
   outreach,
-}: Record<TabKey, ReactNode>) {
-  const [tab, setTab] = useState<TabKey>("overview");
+  initialTab = "overview",
+}: Record<TabKey, ReactNode> & { initialTab?: TabKey }) {
+  const [tab, setTab] = useState<TabKey>(initialTab);
   const content: Record<TabKey, ReactNode> = { overview, crm, intelligence, outreach };
 
   return (
@@ -37,7 +37,10 @@ export function CompanyDetailTabs({
           <button
             key={t.key}
             type="button"
-            onClick={() => setTab(t.key)}
+            onClick={() => {
+              setTab(t.key);
+              writeTabParam("tab", t.key);
+            }}
             className={cn(
               "px-4 py-2.5 text-sm font-medium border-b-2 -mb-px transition-colors whitespace-nowrap",
               tab === t.key

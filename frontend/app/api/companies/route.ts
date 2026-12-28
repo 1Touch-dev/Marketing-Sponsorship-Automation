@@ -8,8 +8,8 @@ import { fetchAndStoreCompanyLogo } from "@/lib/companies/logo-enrichment";
 import { requirePermission } from "@/lib/auth/server-permission";
 import { getCurrentTenant } from "@/lib/tenants/current";
 import { CORITIBA_TENANT_ID } from "@/lib/tenants/types";
-import { loadCompanyIndex } from "@/lib/accounts/store";
-import { creationDecision, findCandidates, normalizeCnpj, registrableDomain } from "@/lib/accounts/dedup";
+import { loadCompanyIndex, loadFullCompanyIndex } from "@/lib/accounts/store";
+import { creationDecision, findCandidates, findExistingCompany, normalizeCnpj, registrableDomain } from "@/lib/accounts/dedup";
 import { userActor } from "@/lib/identity/actor";
 import { idempotent } from "@/lib/idempotency";
 import { syncPrimaryContactFromCompany } from "@/lib/companies/sync-primary-contact";
@@ -74,6 +74,12 @@ async function postHandler(req: Request) {
   // A related company (a parent, a subsidiary) does not stop anything: it is a separate account.
   if (parsed.data.cnpj && !normalizeCnpj(parsed.data.cnpj)) {
     return NextResponse.json({ error: "cnpj must have 14 digits" }, { status: 400 });
+  }
+  if (parsed.data.skip_existing) {
+    const all = await loadFullCompanyIndex(sb, auth.user.tenant_id);
+    if (!all.ok) return NextResponse.json({ error: all.error }, { status: all.status });
+    const existing = findExistingCompany({ company_name: parsed.data.company_name, website: parsed.data.website || null }, all.value);
+    if (existing) return NextResponse.json({ data: existing, skipped: true }, { status: 200 });
   }
   const index = await loadCompanyIndex(sb, auth.user.tenant_id);
   const candidates = findCandidates(

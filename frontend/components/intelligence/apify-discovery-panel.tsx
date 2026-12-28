@@ -8,6 +8,7 @@ import {
   Zap, Building2, TrendingUp, Loader2, Package, RefreshCw, Plus, CheckCircle2, AlertTriangle,
 } from "lucide-react";
 import { isUsableCachedDiscovery } from "@/lib/intelligence/discovery-persist";
+import { requestDiscovery, saveDiscoveredCompany } from "@/lib/intelligence/discovery-actions";
 
 type ApifyError = { kind: string; message: string };
 
@@ -71,28 +72,6 @@ type Props = {
 
 type ActivePanel = "discover" | "industry" | "goods" | null;
 
-/** Save a discovered competitor/brand to the companies table with status=competitor */
-async function saveToCompanies(name: string, domain?: string): Promise<{ ok: boolean; id?: string; error?: string }> {
-  try {
-    const res = await fetch("/api/companies", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        company_name: name,
-        website: domain ? (domain.startsWith("http") ? domain : `https://${domain}`) : null,
-        status: "competitor",
-        pipeline_stage: "competitor",
-        notes: "Added automatically from competitor intelligence discovery.",
-      }),
-    });
-    const d = await res.json();
-    if (!res.ok) return { ok: false, error: d.error ?? "Save failed" };
-    return { ok: true, id: d.data?.id };
-  } catch (e) {
-    return { ok: false, error: e instanceof Error ? e.message : "Network error" };
-  }
-}
-
 export function ApifyDiscoveryPanel({ companyId, companyName, industry, website, existingIntelligence }: Props) {
   const router = useRouter();
   const [active, setActive] = useState<ActivePanel>(null);
@@ -124,16 +103,15 @@ export function ApifyDiscoveryPanel({ companyId, companyName, industry, website,
   async function runDiscovery(force = false) {
     setLoading(true); setActive("discover"); setError(null);
     try {
-      const res = await fetch("/api/intelligence/discover", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ company_id: companyId, force_refresh: force, background: false }),
+      await requestDiscovery<DiscoveryResult>({
+        companyId,
+        force,
+        onResult: (d) => {
+          setDiscoveryResult(d);
+          setLastRunPersisted(typeof d.persisted === "boolean" ? d.persisted : null);
+        },
+        refresh: () => router.refresh(),
       });
-      const d = await res.json() as DiscoveryResult & { error?: string };
-      if (!res.ok) throw new Error(d.error ?? "Discovery failed");
-      setDiscoveryResult(d);
-      setLastRunPersisted(typeof d.persisted === "boolean" ? d.persisted : null);
-      router.refresh();
     } catch (e) { setError(e instanceof Error ? e.message : "Failed"); setActive(null); }
     finally { setLoading(false); }
   }
@@ -173,13 +151,13 @@ export function ApifyDiscoveryPanel({ companyId, companyName, industry, website,
 
   async function handleSaveCompany(name: string, domain?: string) {
     setSavingName(name);
-    const result = await saveToCompanies(name, domain);
-    if (result.ok) {
-      setSavedNames((prev) => new Set([...prev, name]));
-      router.refresh();
-    } else {
-      setError(`Failed to save "${name}": ${result.error}`);
-    }
+    // No router.refresh(): this page shows no companies list, and a remount would drop the Saved marker.
+    const result = await saveDiscoveredCompany({
+      name,
+      domain,
+      onSaved: (saved) => setSavedNames((prev) => new Set([...prev, saved])),
+    });
+    if (!result.ok) setError(`Failed to save "${name}": ${result.error}`);
     setSavingName(null);
   }
 
