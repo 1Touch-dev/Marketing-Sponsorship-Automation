@@ -95,6 +95,10 @@ export function BulkApproveClient({
     setSelected(new Set(pending.map((j) => j.id)));
   }
 
+  function clearSelection() {
+    setSelected(new Set());
+  }
+
   async function bulkApprove() {
     const ids = Array.from(selected).filter((id) => {
       const job = jobs.find((j) => j.id === id);
@@ -154,6 +158,9 @@ export function BulkApproveClient({
             )}
             <Button type="button" variant="outline" size="sm" onClick={selectAll}>
               Selecionar todas
+            </Button>
+            <Button type="button" variant="outline" size="sm" onClick={clearSelection} disabled={selected.size === 0}>
+              Limpar seleção
             </Button>
             <Button
               type="button"

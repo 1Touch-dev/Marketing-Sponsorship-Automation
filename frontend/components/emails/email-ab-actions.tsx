@@ -24,6 +24,28 @@ type Detail = {
   suggestion: { canSuggest: boolean; suggested: "A" | "B" | null; reason: string };
 };
 
+function actionMessage(path: string, body: unknown, data: unknown): string {
+  const row = data && typeof data === "object" ? (data as Record<string, unknown>) : null;
+  if (path === "send-test" || path === "send-winner") {
+    if (row && typeof row.sent === "number") {
+      return `Sent ${row.sent}, skipped ${row.skipped ?? 0}, failed ${row.failed ?? 0}. ${row.remaining_queued ?? 0} remaining. Cap ${row.cap ?? "—"}.`;
+    }
+    return "Send finished.";
+  }
+  if (path === "pick-winner") {
+    const winner = body && typeof body === "object" && "winner" in body ? (body as { winner?: string }).winner : null;
+    return winner === "A" || winner === "B" ? `Winner ${winner} picked.` : "Winner picked.";
+  }
+  if (path === "approve-test") return "Test wave approved.";
+  if (path === "approve-winner") return "Winner wave approved.";
+  if (path === "stop") return "Test stopped.";
+  if (path === "retry-failed") {
+    const n = row && typeof row.requeued === "number" ? row.requeued : null;
+    return n == null ? "Failed emails requeued." : `Requeued ${n} failed email${n === 1 ? "" : "s"}.`;
+  }
+  return "Done.";
+}
+
 export function EmailAbActions({ detail }: { detail: Detail }) {
   const router = useRouter();
   const [busy, setBusy] = useState<string | null>(null);
@@ -46,7 +68,7 @@ export function EmailAbActions({ detail }: { detail: Detail }) {
         setErr(json.error ?? `Failed (${res.status})`);
         return;
       }
-      setMsg(json.data ? JSON.stringify(json.data) : "OK");
+      setMsg(actionMessage(path, body, json.data));
       router.refresh();
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e));
@@ -193,7 +215,7 @@ export function EmailAbActions({ detail }: { detail: Detail }) {
       )}
       {msg && (
         <p className="text-xs text-muted-foreground" data-testid="email-ab-msg">
-          Progress (sent/skipped/failed · remaining · cap): {msg}
+          {msg}
         </p>
       )}
     </div>

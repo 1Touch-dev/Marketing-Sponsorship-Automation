@@ -344,7 +344,7 @@ export function ABTestPanel({
 
       {showModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
-          <div className="bg-white rounded-xl shadow-2xl border w-full max-w-md mx-4 p-6 space-y-4">
+          <div className="bg-white rounded-xl shadow-2xl border w-full max-w-md mx-4 p-6 space-y-4 max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between">
               <h3 className="text-base font-semibold flex items-center gap-2">
                 <FlaskConical className="h-4 w-4 text-indigo-500" /> Configure A/B Test

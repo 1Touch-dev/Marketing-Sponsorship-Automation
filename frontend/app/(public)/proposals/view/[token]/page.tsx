@@ -310,9 +310,7 @@ export default async function PublicProposalViewPage({
         {isCoritiba ? (
           <>
             <a
-              href="https://wa.me/5541999999999?text=Olá!%20Tenho%20interesse%20na%20proposta%20de%20patrocínio%20do%20Coritiba%20FC."
-              target="_blank"
-              rel="noopener noreferrer"
+              href="#interesse"
               className="inline-flex items-center gap-2 rounded-full bg-white text-[#006B3F] hover:bg-green-50 px-5 py-2.5 text-sm font-bold transition-all shadow-lg hover:shadow-xl hover:scale-[1.02]"
             >
               <ThumbsUp className="h-4 w-4" />

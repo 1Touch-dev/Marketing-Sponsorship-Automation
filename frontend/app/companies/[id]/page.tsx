@@ -370,7 +370,7 @@ export default async function CompanyDetailPage({
                 <CardHeader className="pb-3">
                   <CardTitle className="text-sm text-muted-foreground uppercase tracking-wide flex items-center justify-between">
                     <span>Proposals ({proposals?.length ?? 0})</span>
-                    <Link href={`/proposals?company=${encodeURIComponent(company.company_name)}`} className="text-blue-600 hover:underline text-xs normal-case">View all</Link>
+                    <Link href={`/proposals?company=${company.id}`} className="text-blue-600 hover:underline text-xs normal-case">View all</Link>
                   </CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-2">
