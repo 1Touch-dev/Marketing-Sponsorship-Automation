@@ -202,15 +202,17 @@ export default async function ProposalViewPage({
         <span className="text-white/80 text-sm font-medium mr-2 hidden sm:inline">
           Interessado nesta proposta?
         </span>
-        <a
-          href="https://wa.me/5541999999999?text=Olá!%20Tenho%20interesse%20na%20proposta%20de%20patrocínio%20do%20Coritiba%20FC."
-          target="_blank"
-          rel="noopener noreferrer"
-          className="inline-flex items-center gap-2 rounded-full bg-white text-[#005742] hover:bg-green-50 px-5 py-2.5 text-sm font-bold transition-all shadow-lg hover:shadow-xl hover:scale-[1.02]"
-        >
-          <ThumbsUp className="h-4 w-4" />
-          {ctaText}
-        </a>
+        {sponsorReady && p.share_token && (
+          <a
+            href={`/proposals/view/${p.share_token}#interesse`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-2 rounded-full bg-white text-[#005742] hover:bg-green-50 px-5 py-2.5 text-sm font-bold transition-all shadow-lg hover:shadow-xl hover:scale-[1.02]"
+          >
+            <ThumbsUp className="h-4 w-4" />
+            {ctaText}
+          </a>
+        )}
         <a
           href="mailto:patrocinios@coritiba.com.br?subject=Interesse%20em%20Patrocínio%20Coritiba%20FC"
           className="inline-flex items-center gap-2 rounded-full bg-white/10 hover:bg-white/20 border border-white/25 text-white px-5 py-2.5 text-sm font-semibold transition-all hover:scale-[1.02]"

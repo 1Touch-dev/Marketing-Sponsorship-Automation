@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import { resolveTenantId } from "@/lib/tenants/current";
 import { PageHeader } from "@/components/shared/page-header";
@@ -84,9 +85,11 @@ export default async function PipelinePage() {
             <Badge variant="outline" className={`text-xs ${connection.tone === "ok" ? "border-green-300 text-green-700" : connection.tone === "bad" ? "border-red-300 text-red-700" : connection.tone === "warn" ? "border-amber-300 text-amber-700" : ""}`}>
               <ConnectionHeadline facts={connection} />
             </Badge>
-            <Button size="sm">
-              <Plus className="h-4 w-4 mr-1" />
-              Add Lead
+            <Button size="sm" asChild>
+              <Link href="/companies/new">
+                <Plus className="h-4 w-4 mr-1" />
+                Add Lead
+              </Link>
             </Button>
           </div>
         }
