@@ -80,11 +80,11 @@ export default async function EmailDetailPage({ params }: { params: { id: string
         <Card className="lg:col-span-2">
           <CardHeader><CardTitle>Email body</CardTitle></CardHeader>
           <CardContent className="space-y-4">
-            <div className="rounded-md border bg-muted/30 p-4 whitespace-pre-wrap text-sm">{typedEmail.body_text}</div>
+            <div className="rounded-md border bg-muted/30 p-4 whitespace-pre-wrap break-words text-sm">{typedEmail.body_text}</div>
             {typedEmail.body_html ? (
               <details className="text-sm">
                 <summary className="cursor-pointer text-muted-foreground">View HTML</summary>
-                <pre className="mt-2 overflow-x-auto rounded-md border bg-muted/30 p-3 text-xs">{typedEmail.body_html}</pre>
+                <pre className="mt-2 overflow-x-auto whitespace-pre-wrap break-all rounded-md border bg-muted/30 p-3 text-xs">{typedEmail.body_html}</pre>
               </details>
             ) : null}
             {typedEmail.status === "sending" &&

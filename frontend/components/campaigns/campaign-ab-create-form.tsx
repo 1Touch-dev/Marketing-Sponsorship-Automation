@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Search } from "lucide-react";
+import { Search, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { FALLBACK_FIRST_NAME, textNeedsFirstNameMerge } from "@/lib/email-ab/merge";
@@ -122,10 +122,25 @@ function CampaignSearchPicker({
           )}
         </div>
       )}
-      {selected && !open && (
-        <p className="text-xs text-muted-foreground truncate" title={campaignOptionLabel(selected)}>
-          Selected: {campaignOptionLabel(selected)}
-        </p>
+      {selected && (
+        <div className="flex items-center gap-2">
+          <p className="min-w-0 flex-1 truncate text-xs text-muted-foreground" title={campaignOptionLabel(selected)}>
+            Selected: {campaignOptionLabel(selected)}
+          </p>
+          <button
+            type="button"
+            className="shrink-0 rounded p-0.5 text-muted-foreground hover:text-foreground"
+            aria-label={`Clear ${label}`}
+            data-testid={`${id}-clear`}
+            onClick={() => {
+              onChange("");
+              setQuery("");
+              setOpen(false);
+            }}
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
       )}
     </div>
   );
