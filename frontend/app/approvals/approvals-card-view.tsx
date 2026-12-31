@@ -34,12 +34,14 @@ type EmailTemplate = {
 
 type Props = {
   items: ApprovalItem[];
+  /** The real number waiting per type, when more are waiting than were loaded into the cards. */
+  totals?: Partial<Record<"proposal" | "campaign" | "email", number | null>>;
 };
 
 type DecisionMap = Record<string, "approved" | "rejected">;
 type QueueTab = "all" | "proposal" | "campaign" | "email";
 
-export function ApprovalsCardView({ items }: Props) {
+export function ApprovalsCardView({ items, totals }: Props) {
   const { toast } = useToast();
   const [queueTab, setQueueTab] = useState<QueueTab>("all");
   const [currentIndex, setCurrentIndex] = useState(0);
@@ -82,6 +84,11 @@ export function ApprovalsCardView({ items }: Props) {
     campaign: items.filter(i => i.type === "campaign").length,
     email: items.filter(i => i.type === "email").length,
   };
+
+  // Cards load the newest items only; say so when more are waiting than are loaded.
+  const notLoaded = (["proposal", "campaign", "email"] as const)
+    .map((k) => ({ key: k, loaded: typeCountMap[k], total: totals?.[k] ?? null }))
+    .filter((x) => x.total !== null && x.total > x.loaded);
 
   const goNext = useCallback(() => {
     setCurrentIndex((i) => Math.min(i + 1, queueItems.length - 1));
@@ -428,11 +435,17 @@ export function ApprovalsCardView({ items }: Props) {
                 queueTab === tab.key ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground"
               }`}>
                 {typeCountMap[tab.key]}
+                {tab.key !== "all" && (totals?.[tab.key] ?? 0) > typeCountMap[tab.key] ? ` of ${totals?.[tab.key]}` : ""}
               </span>
             )}
           </button>
         ))}
       </div>
+      {notLoaded.length > 0 && (
+        <p className="text-xs text-muted-foreground max-w-2xl">
+          Card view loads the newest items only ({notLoaded.map((x) => `${x.loaded} of ${x.total} ${x.key === "proposal" ? "proposals" : x.key === "campaign" ? "campaigns" : "emails"}`).join(", ")}). Use List to reach the rest.
+        </p>
+      )}
 
       {/* Progress bar */}
       <div className="w-full max-w-2xl space-y-1">
