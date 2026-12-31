@@ -7,7 +7,7 @@ import { checkSend } from "@/lib/contacts/store";
 import { recordAudit } from "@/lib/audit/log";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { startWorkflow, completeWorkflow, failWorkflow } from "@/lib/workflow-events";
-import { logEmailToPipedrive } from "@/lib/pipedrive/email";
+import { logEmailToPipedrive, existingPipedriveActivity } from "@/lib/pipedrive/email";
 import { pushContext, person } from "@/lib/pipedrive/context";
 import { loadDelivery, recordMessageEventSafe } from "@/lib/messaging/store";
 import type { Actor } from "@/lib/identity/actor";
@@ -291,11 +291,15 @@ export async function sendApprovedEmail(input: SendApprovedInput): Promise<SendA
   };
 
   try {
-    const pdResult = await logEmailToPipedrive(
-      pushContext(sb, tenantId, person(actorEmail), "email_logged", email.id),
-      email.proposal_id ?? null,
-      { subject: email.subject ?? "", bodyHtml: email.body_html ?? email.body_text ?? "" },
-    );
+    // Approving the draft already put it in Pipedrive; sending must not add the same email a second time.
+    const earlier = existingPipedriveActivity(email.metadata);
+    const pdResult = earlier !== null
+      ? { activity_id: earlier, error: undefined }
+      : await logEmailToPipedrive(
+          pushContext(sb, tenantId, person(actorEmail), "email_logged", email.id),
+          email.proposal_id ?? null,
+          { subject: email.subject ?? "", bodyHtml: email.body_html ?? email.body_text ?? "" },
+        );
     activity_id = pdResult.activity_id;
     pdError = pdResult.error ?? null;
 

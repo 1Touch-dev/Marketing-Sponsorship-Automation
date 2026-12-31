@@ -21,3 +21,10 @@ export async function logEmailToPipedrive(
   if (r.skipped === "no_deal") return { activity_id: null, error: "This proposal has no deal in Pipedrive yet, so the email was not logged there." };
   return { activity_id: null, error: r.error ?? "Not logged in Pipedrive." };
 }
+
+/** The Pipedrive activity an email already has (written when it was approved), or null. */
+export function existingPipedriveActivity(metadata: unknown): number | null {
+  const v = (metadata as { pipedrive_activity_id?: unknown } | null | undefined)?.pipedrive_activity_id;
+  const n = typeof v === "string" && /^\d+$/.test(v) ? Number(v) : v;
+  return typeof n === "number" && Number.isFinite(n) && n > 0 ? n : null;
+}
