@@ -6,17 +6,10 @@ import { requirePermission } from "@/lib/auth/server-permission";
 import { loadCompanyIndex, existingEntity } from "@/lib/accounts/store";
 import { registrableDomain, type CompanyKey } from "@/lib/accounts/dedup";
 import { userActor } from "@/lib/identity/actor";
+import { parseCompaniesCsv } from "@/lib/contacts/csv-import";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
-
-interface CsvRow {
-  company_name: string;
-  industry?: string;
-  website?: string;
-  country?: string;
-  notes?: string;
-}
 
 interface ImportResult {
   row: number;
@@ -24,54 +17,6 @@ interface ImportResult {
   status: "created" | "duplicate" | "error";
   message?: string;
   id?: string;
-}
-
-function parseCsv(text: string): CsvRow[] {
-  const lines = text.replace(/\r\n/g, "\n").replace(/\r/g, "\n").split("\n");
-  if (lines.length < 2) return [];
-
-  const header = lines[0]
-    .toLowerCase()
-    .split(",")
-    .map((h) => h.trim().replace(/^"|"$/g, ""));
-
-  const rows: CsvRow[] = [];
-  for (let i = 1; i < lines.length; i++) {
-    const line = lines[i].trim();
-    if (!line) continue;
-
-    // Handle basic CSV parsing (quoted values with commas)
-    const values: string[] = [];
-    let current = "";
-    let inQuotes = false;
-    for (let c = 0; c < line.length; c++) {
-      if (line[c] === '"') {
-        inQuotes = !inQuotes;
-      } else if (line[c] === "," && !inQuotes) {
-        values.push(current.trim());
-        current = "";
-      } else {
-        current += line[c];
-      }
-    }
-    values.push(current.trim());
-
-    const row: Record<string, string> = {};
-    header.forEach((h, idx) => {
-      row[h] = (values[idx] ?? "").replace(/^"|"$/g, "").trim();
-    });
-
-    if (row.company_name) {
-      rows.push({
-        company_name: row.company_name,
-        industry: row.industry || undefined,
-        website: row.website || undefined,
-        country: row.country || "BR",
-        notes: row.notes || undefined,
-      });
-    }
-  }
-  return rows;
 }
 
 function isValidUrl(url: string): boolean {
@@ -98,12 +43,19 @@ export async function POST(req: Request) {
     if (!file) {
       return NextResponse.json({ error: "No file provided" }, { status: 400 });
     }
-    if (!file.name.endsWith(".csv")) {
+    if (!file.name.toLowerCase().endsWith(".csv")) {
       return NextResponse.json({ error: "File must be a .csv" }, { status: 400 });
     }
 
     const text = await file.text();
-    const rows = parseCsv(text);
+    const { rows, hasNameColumn } = parseCompaniesCsv(text);
+
+    if (!hasNameColumn) {
+      return NextResponse.json(
+        { error: "The first line of the file has no company_name column. Use a header such as: company_name,industry,website,country,notes." },
+        { status: 400 },
+      );
+    }
 
     if (rows.length === 0) {
       return NextResponse.json(
@@ -129,7 +81,7 @@ export async function POST(req: Request) {
 
     for (let i = 0; i < rows.length; i++) {
       const row = rows[i];
-      const rowNum = i + 2; // 1-indexed, skip header
+      const rowNum = row.line; // line number in the file, header included
 
       // Validate required field
       if (!row.company_name || row.company_name.length < 2) {

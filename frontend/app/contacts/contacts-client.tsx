@@ -291,8 +291,8 @@ export function ContactsClient({
             <strong>{csvResult.imported} contact(s) imported.</strong>
             {csvResult.errors.length > 0 && (
               <ul className="mt-1 list-disc list-inside space-y-0.5">
-                {csvResult.errors.slice(0, 5).map((e, i) => <li key={i} className="truncate">{e}</li>)}
-                {csvResult.errors.length > 5 && <li>…and {csvResult.errors.length - 5} more</li>}
+                {csvResult.errors.slice(0, 10).map((e, i) => <li key={i} className="truncate">{e}</li>)}
+                {csvResult.errors.length > 10 && <li>…and {csvResult.errors.length - 10} more</li>}
               </ul>
             )}
           </div>

@@ -1,80 +1,10 @@
 import { NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import { requirePermission } from "@/lib/auth/server-permission";
+import { parseContactsCsv } from "@/lib/contacts/csv-import";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
-
-interface CsvRow {
-  /** line number in the file, so messages point at the right row */
-  line: number;
-  email: string;
-  full_name?: string;
-  title?: string;
-  department?: string;
-  seniority?: string;
-  phone?: string;
-  linkedin_url?: string;
-  source?: string;
-  confidence?: string;
-  notes?: string;
-  company_name?: string;
-}
-
-function parseCsv(text: string): CsvRow[] {
-  const lines = text.replace(/\r\n/g, "\n").replace(/\r/g, "\n").split("\n");
-  if (lines.length < 2) return [];
-
-  const header = lines[0]
-    .toLowerCase()
-    .split(",")
-    .map((h) => h.trim().replace(/^"|"$/g, ""));
-
-  const rows: CsvRow[] = [];
-  for (let i = 1; i < lines.length; i++) {
-    const line = lines[i].trim();
-    if (!line) continue;
-
-    const values: string[] = [];
-    let current = "";
-    let inQuotes = false;
-    for (let c = 0; c < line.length; c++) {
-      if (line[c] === '"') {
-        inQuotes = !inQuotes;
-      } else if (line[c] === "," && !inQuotes) {
-        values.push(current.trim());
-        current = "";
-      } else {
-        current += line[c];
-      }
-    }
-    values.push(current.trim());
-
-    const row: Record<string, string> = {};
-    header.forEach((h, idx) => {
-      row[h] = (values[idx] ?? "").replace(/^"|"$/g, "").trim();
-    });
-
-    // A row with any content but no email is kept so it can be reported, not silently dropped.
-    if (Object.values(row).some((v) => v)) {
-      rows.push({
-        line: i + 1,
-        email: row.email ?? "",
-        full_name: row.full_name || row.name || undefined,
-        title: row.title || row.job_title || undefined,
-        department: row.department || undefined,
-        seniority: row.seniority || undefined,
-        phone: row.phone || undefined,
-        linkedin_url: row.linkedin_url || row.linkedin || undefined,
-        source: row.source || "csv",
-        confidence: row.confidence || undefined,
-        notes: row.notes || undefined,
-        company_name: row.company_name || row.company || undefined,
-      });
-    }
-  }
-  return rows;
-}
 
 /**
  * POST /api/contacts/bulk-import
@@ -90,10 +20,17 @@ export async function POST(req: Request) {
     const file = formData.get("file") as File | null;
 
     if (!file) return NextResponse.json({ error: "No file provided" }, { status: 400 });
-    if (!file.name.endsWith(".csv")) return NextResponse.json({ error: "File must be a .csv" }, { status: 400 });
+    if (!file.name.toLowerCase().endsWith(".csv")) return NextResponse.json({ error: "File must be a .csv" }, { status: 400 });
 
     const text = await file.text();
-    const rows = parseCsv(text);
+    const { rows, hasEmailColumn } = parseContactsCsv(text);
+
+    if (!hasEmailColumn) {
+      return NextResponse.json(
+        { error: "The first line of the file has no email column. Use a header such as: email,full_name,title,company_name (the CSV template shows the layout)." },
+        { status: 400 },
+      );
+    }
 
     if (rows.length === 0) {
       return NextResponse.json(
