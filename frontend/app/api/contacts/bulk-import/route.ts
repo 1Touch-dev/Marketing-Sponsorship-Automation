@@ -53,6 +53,18 @@ export async function POST(req: Request) {
       .limit(5000);
     const companyMap = new Map((companies ?? []).map((c) => [c.company_name.toLowerCase().trim(), c.id]));
 
+    // An email already saved on any company is a duplicate, wherever it sits
+    const { data: existingContacts } = await sb
+      .from("contacts")
+      .select("email, companies(company_name)")
+      .eq("tenant_id", auth.user.tenant_id)
+      .limit(20000);
+    const emailOwners = new Map<string, string>();
+    for (const c of (existingContacts ?? []) as unknown as Array<{ email: string | null; companies: { company_name: string } | { company_name: string }[] | null }>) {
+      const co = Array.isArray(c.companies) ? c.companies[0] : c.companies;
+      if (c.email) emailOwners.set(c.email.toLowerCase(), co?.company_name ?? "another company");
+    }
+
     let imported = 0;
     const errors: string[] = [];
 
@@ -62,6 +74,12 @@ export async function POST(req: Request) {
 
       if (!row.email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(row.email)) {
         errors.push(row.email ? `${rowLabel}: invalid email` : `${rowLabel}: no email address, so the row was skipped`);
+        continue;
+      }
+
+      const owner = emailOwners.get(row.email);
+      if (owner) {
+        errors.push(`${rowLabel}: this email is already saved on ${owner}, so the row was skipped`);
         continue;
       }
 
@@ -119,6 +137,7 @@ export async function POST(req: Request) {
         }
       } else {
         imported++;
+        emailOwners.set(row.email, row.company_name ?? "this file");
       }
     }
 
