@@ -235,16 +235,34 @@ export function normalizeCompanyIntelligence(raw: unknown): unknown {
 // ---------------------------------------------------------------------------
 // Execution brief (internal only — time, resources, cost per campaign strategy)
 // ---------------------------------------------------------------------------
+/** The model sometimes answers a list of plain strings with a list of small objects ({ role, hours }). Read both as text. */
+export function looseText(v: unknown): unknown {
+  if (v === null || v === undefined || typeof v === "string") return v;
+  if (typeof v === "number" || typeof v === "boolean") return String(v);
+  if (typeof v === "object") {
+    const o = v as Record<string, unknown>;
+    const main = ["name", "title", "role", "item", "task", "action", "description", "label"].map((k) => o[k]).find((x) => typeof x === "string" && x.trim() !== "") as string | undefined;
+    const extra = Object.entries(o)
+      .filter(([, x]) => (typeof x === "string" || typeof x === "number") && String(x) !== main)
+      .map(([k, x]) => `${k.replace(/_/g, " ")}: ${x}`);
+    const text = [main, extra.length ? `(${extra.join(", ")})` : ""].filter(Boolean).join(" ");
+    return text || JSON.stringify(v);
+  }
+  return v;
+}
+const looseString = (min: number) => z.preprocess(looseText, z.string().min(min));
+
 export const executionBriefItemSchema = z.object({
   strategy_id: z.string().min(1).transform((s) => s.slice(0, 50)),
   strategy_label: z.string().min(2).transform((s) => s.slice(0, 100)),
-  estimated_duration: z.string().min(2).transform((s) => s.slice(0, 200)),
+  estimated_duration: looseString(2).transform((s) => s.slice(0, 200)),
   estimated_cost_brl: z.union([
     z.string().min(1).transform((s) => s.slice(0, 200)),
     z.number().transform((n) => `R$ ${n.toLocaleString("pt-BR")}`),
+    z.record(z.unknown()).transform((o) => String(looseText(o)).slice(0, 200)),
   ]),
-  resources_needed: z.array(z.string().min(1).transform((s) => s.slice(0, 400))).min(1).max(30),
-  action_items: z.array(z.string().min(1).transform((s) => s.slice(0, 500))).min(1).max(30),
+  resources_needed: z.array(looseString(1).transform((s) => s.slice(0, 400))).min(1).max(30),
+  action_items: z.array(looseString(1).transform((s) => s.slice(0, 500))).min(1).max(30),
   complexity: z.enum(["low", "medium", "high"]).optional().default("medium"),
   key_risk: z.string().transform((s) => s.slice(0, 600)).optional().nullable(),
 }).passthrough();
