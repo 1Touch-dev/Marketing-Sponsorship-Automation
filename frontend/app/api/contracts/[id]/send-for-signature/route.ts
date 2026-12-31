@@ -5,7 +5,7 @@ import { recordAudit } from "@/lib/audit/log";
 import { renderUrlToPdf } from "@/lib/proposals/pdf-export";
 import { sendForSignature } from "@/lib/documenso/client";
 import { gateCookieName, signGateToken } from "@/lib/proposals/access-gate";
-import { randomBytes } from "crypto";
+import { withViewToken } from "@/lib/proposals/temporary-share";
 import { applySignerEvent } from "@/lib/contracts/signers-store";
 import { userActor } from "@/lib/identity/actor";
 import { frozenGateFailure, loadFrozenRevisions, withFrozen } from "@/lib/proposals/frozen";
@@ -81,21 +81,29 @@ export async function POST(req: Request, ctx: { params: { id: string } }) {
     return NextResponse.json(gateErr, { status: 409 });
   }
 
-  let shareToken = proposal.share_token;
-  if (!shareToken) {
-    shareToken = randomBytes(24).toString("base64url");
-    await sb.from("proposals").update({ share_token: shareToken } as Record<string, unknown>).eq("id", proposal.id);
-  }
-
-  const port = process.env.PORT || 3000;
-  const internalUrl = `http://localhost:${port}/proposals/view/${shareToken}`;
   const gateEnabled = !!(proposal as { access_gate_enabled?: boolean }).access_gate_enabled;
-  const cookies = gateEnabled
-    ? [{ name: gateCookieName(shareToken), value: signGateToken(shareToken), url: internalUrl }]
-    : undefined;
+  const port = process.env.PORT || 3000;
 
   try {
-    const pdf = await renderUrlToPdf(internalUrl, { cookies });
+    // A revoked public link must stay revoked: without one, a link is made only while the PDF is rendered
+    // and removed again afterwards (lib/proposals/temporary-share.ts).
+    const pdf = await withViewToken(
+      proposal.share_token,
+      {
+        set: async (token) => {
+          const { error } = await sb.from("proposals").update({ share_token: token } as Record<string, unknown>).eq("id", proposal.id);
+          if (error) throw new Error(error.message);
+        },
+        clear: async (token) => {
+          await sb.from("proposals").update({ share_token: null } as Record<string, unknown>).eq("id", proposal.id).eq("share_token", token);
+        },
+      },
+      async (token) => {
+        const internalUrl = `http://localhost:${port}/proposals/view/${token}`;
+        const cookies = gateEnabled ? [{ name: gateCookieName(token), value: signGateToken(token), url: internalUrl }] : undefined;
+        return renderUrlToPdf(internalUrl, { cookies });
+      },
+    );
 
     const effectiveProposalTitle = String(
       (withFrozen(proposal as Record<string, unknown>, frozen) as { title?: string }).title || proposal.title,
