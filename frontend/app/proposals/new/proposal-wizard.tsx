@@ -624,7 +624,7 @@ export function ProposalWizard({
               className="w-full rounded-lg border bg-background px-3 py-2 text-sm text-foreground placeholder:text-slate-400 outline-none focus:ring-1 focus:ring-ring"
             />
             {companiesHidden > 0 && (
-              <p className="text-xs text-muted-foreground">Showing {COMPANY_PICKER_LIMIT} of {allFilteredCompanies.length} companies. Type a name above to find the rest.</p>
+              <p className="text-xs text-muted-foreground">Showing {filteredCompanies.length} of {allFilteredCompanies.length} companies. Type a name above to find the rest.</p>
             )}
             <div className="max-h-80 overflow-y-auto space-y-2 pr-1">
               {filteredCompanies.map(c => (
@@ -661,7 +661,7 @@ export function ProposalWizard({
               )}
               {!companySearch && allFilteredCompanies.length > COMPANY_PICKER_LIMIT && (
                 <p className="text-center text-xs text-muted-foreground py-1">
-                  Showing {COMPANY_PICKER_LIMIT} of {allFilteredCompanies.length} — type to search the rest
+                  Showing {filteredCompanies.length} of {allFilteredCompanies.length} — type to search the rest
                 </p>
               )}
             </div>
