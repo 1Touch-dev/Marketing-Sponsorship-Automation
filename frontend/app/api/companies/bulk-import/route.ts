@@ -108,7 +108,11 @@ export async function POST(req: Request) {
       }
 
       // Duplicate check
-      const { existing } = existingEntity({ company_name: row.company_name, website: row.website ?? null, domain: registrableDomain(row.website) }, index);
+      const { existing: sameEntity, related } = existingEntity({ company_name: row.company_name, website: row.website ?? null, domain: registrableDomain(row.website) }, index);
+      // The company form lets "same name, different website" through with a warning. A file import has nobody to
+      // answer the warning, so the same name on file is treated as the same company and the row is skipped.
+      const sameNameOther = related.find((r) => r.verdict.reasons.some((x) => x.startsWith("same name but different websites")));
+      const existing = sameEntity ?? sameNameOther?.company ?? null;
       if (existing) {
         results.push({
           row: rowNum,

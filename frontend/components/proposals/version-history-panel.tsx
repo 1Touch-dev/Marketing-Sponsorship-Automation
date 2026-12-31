@@ -21,18 +21,20 @@ type Props = {
 function simpleDiff(textA: string, textB: string): Array<{ type: "added" | "removed" | "same"; text: string }> {
   const linesA = textA.split(/\n+/).filter(Boolean);
   const linesB = textB.split(/\n+/).filter(Boolean);
-  const setA = new Set(linesA);
-  const setB = new Set(linesB);
+  // "## Heading", "- item" and **bold** are formatting, not wording: compare the words only
+  const key = (l: string) => l.replace(/^\s*(#{1,6}\s+|[-*]\s+)/, "").replace(/\*\*|__/g, "").trim().toLowerCase();
+  const setA = new Set(linesA.map(key));
+  const setB = new Set(linesB.map(key));
   const result: Array<{ type: "added" | "removed" | "same"; text: string }> = [];
 
   // Lines only in A → removed
   for (const line of linesA) {
-    if (!setB.has(line)) result.push({ type: "removed", text: line });
+    if (!setB.has(key(line))) result.push({ type: "removed", text: line });
     else result.push({ type: "same", text: line });
   }
   // Lines only in B → added
   for (const line of linesB) {
-    if (!setA.has(line)) result.push({ type: "added", text: line });
+    if (!setA.has(key(line))) result.push({ type: "added", text: line });
   }
   // Sort: removed first, same, added last (matching original order approximately)
   return result;
@@ -55,8 +57,9 @@ function extractText(version: VersionEntry): string {
 
 export function VersionHistoryPanel({ versions }: Props) {
   const [showCompare, setShowCompare] = useState(false);
-  const [versionAIdx, setVersionAIdx] = useState(0);
-  const [versionBIdx, setVersionBIdx] = useState(1);
+  // the list is newest first: compare the previous version (A, from) with the latest (B, to)
+  const [versionAIdx, setVersionAIdx] = useState(Math.min(1, Math.max(0, versions.length - 1)));
+  const [versionBIdx, setVersionBIdx] = useState(0);
   const [expanded, setExpanded] = useState(true);
 
   const canCompare = versions.length >= 2;

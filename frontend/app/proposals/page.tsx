@@ -112,6 +112,20 @@ export default async function ProposalsPage({
     })).filter((g) => g.totalInGroup > 0);
     totalCount = byStatus.reduce((sum, g) => sum + g.totalInGroup, 0);
     proposals = byStatus.flatMap((g) => g.items);
+  } else if (searchParams.has_logo === "yes" || searchParams.has_logo === "no") {
+    // The logo test looks inside each proposal, so it cannot be done in SQL: read the matching rows, filter them,
+    // then count and page the filtered list, so the heading and the pages agree with what is shown.
+    const wantLogo = searchParams.has_logo === "yes";
+    const all = await applyFilters(sb.from("proposals").select(PROPOSAL_SELECT))
+      .order("created_at", { ascending: searchParams.sort === "oldest" })
+      .range(0, 999);
+    const filtered = ((all.data ?? []) as unknown as ProposalRow[]).filter(
+      (p) => !!(p.companies?.logo_url || (p.content?.uploaded_assets ?? []).length > 0) === wantLogo,
+    );
+    totalCount = filtered.length;
+    const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE) || 1);
+    page = Math.min(requested, totalPages);
+    proposals = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
   } else {
     // Head-count first so we can clamp page before fetching the list range
     const countResult = await applyFilters(
@@ -134,12 +148,6 @@ export default async function ProposalsPage({
   // in the flat view — combining it with the grouped view's per-status
   // counts would make the counts lie, so has_logo implicitly falls back to
   // the flat paginated view via the filter bar's own behavior below.
-  if (!grouped && searchParams.has_logo === "yes") {
-    proposals = proposals.filter((p) => !!(p.companies?.logo_url || (p.content?.uploaded_assets ?? []).length > 0));
-  }
-  if (!grouped && searchParams.has_logo === "no") {
-    proposals = proposals.filter((p) => !(p.companies?.logo_url || (p.content?.uploaded_assets ?? []).length > 0));
-  }
 
   return (
     <>

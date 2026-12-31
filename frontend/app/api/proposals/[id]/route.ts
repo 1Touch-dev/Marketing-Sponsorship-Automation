@@ -69,9 +69,10 @@ export async function PATCH(req: Request, ctx: { params: { id: string } }) {
     content: mergedContent,
     content_md: renderMarkdown(mergedContent),
     version: nextVersion,
-    // Reset to under_review if it was previously approved
+    // An approved or sent proposal keeps its status here (the approval guard handles a changed wording),
+    // and a draft stays a draft until someone submits it for review.
     status:
-      existing.status === "approved" || existing.status === "sent"
+      existing.status === "approved" || existing.status === "sent" || existing.status === "draft"
         ? existing.status
         : "under_review",
   };

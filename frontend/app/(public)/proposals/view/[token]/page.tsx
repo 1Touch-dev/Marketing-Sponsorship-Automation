@@ -35,6 +35,18 @@ import {
 
 export const dynamic = "force-dynamic";
 
+/** The browser tab title: a <title> written inside the page body was not picked up, so the tab stayed empty. */
+export async function generateMetadata({ params }: { params: { token: string } }) {
+  const { data } = await supabaseAdmin()
+    .from("proposals")
+    .select("title, status, companies(company_name)")
+    .eq("share_token", params.token)
+    .maybeSingle();
+  if (!data || data.status === "rejected") return { title: "Proposta" };
+  const co = Array.isArray(data.companies) ? data.companies[0] : data.companies;
+  return { title: `${data.title}${co?.company_name ? ` — ${co.company_name}` : ""}`, robots: { index: false, follow: false } };
+}
+
 /**
  * Public shareable proposal landing page.
  * Accessible via: /proposals/view/[token]
