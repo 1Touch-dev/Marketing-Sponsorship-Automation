@@ -93,11 +93,13 @@ export function ApprovalsCardView({ items, totals }: Props) {
   const goNext = useCallback(() => {
     setCurrentIndex((i) => Math.min(i + 1, queueItems.length - 1));
     setDragDelta(0);
+    setActionError(null);
   }, [queueItems.length]);
 
   const goPrev = useCallback(() => {
     setCurrentIndex((i) => Math.max(i - 1, 0));
     setDragDelta(0);
+    setActionError(null);
   }, []);
 
   // Reset index when tab changes
