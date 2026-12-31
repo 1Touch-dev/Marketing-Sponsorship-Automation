@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -9,6 +9,7 @@ import { CheckCircle2, ExternalLink, Send, FlaskConical, AlertTriangle, X, Messa
 import type { EmailRow } from "@/types/database";
 import { isReservedRecipientDomain } from "@/lib/email/reserved-recipient";
 import { isDeliveredEmailStatus } from "@/lib/emails/status";
+import { useUserRole } from "@/lib/auth/use-user-role";
 
 // Patterns that indicate unresolved template placeholders
 const PLACEHOLDER_PATTERNS = [
@@ -41,7 +42,13 @@ export function EmailActions({ email }: { email: EmailRow }) {
 
   // Test send dialog state
   const [showTestDialog, setShowTestDialog] = useState(false);
+  const { user: signedInUser } = useUserRole();
   const [testEmail, setTestEmail] = useState("");
+  // the box starts with the signed-in person's own address, so a test goes to them unless they type another
+  useEffect(() => {
+    if (showTestDialog && !testEmail && signedInUser?.email) setTestEmail(signedInUser.email);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [showTestDialog, signedInUser?.email]);
 
   const isSent = isDeliveredEmailStatus(email.status);
   const isApproved = email.status === "approved";
