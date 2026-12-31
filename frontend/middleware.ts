@@ -64,7 +64,7 @@ export async function middleware(req: NextRequest) {
     // UI routes redirect to /login with return path
     const loginUrl = req.nextUrl.clone();
     loginUrl.pathname = "/login";
-    loginUrl.searchParams.set("from", encodeURIComponent(pathname));
+    loginUrl.searchParams.set("from", pathname);
     return NextResponse.redirect(loginUrl);
   }
 
