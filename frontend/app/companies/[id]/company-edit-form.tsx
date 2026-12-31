@@ -1,5 +1,6 @@
 "use client";
 
+import { RoleGate } from "@/components/auth/role-gate";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Input } from "@/components/ui/input";
@@ -239,10 +240,12 @@ export function CompanyEditForm({ company }: { company: Record<string, unknown> 
       {error && <div className="text-sm text-destructive bg-destructive/10 rounded-md p-2">{error}</div>}
       {success && <div className="text-sm text-green-700 bg-green-50 rounded-md p-2">✓ Company saved successfully</div>}
 
-      <Button type="submit" disabled={saving} className="w-full sm:w-auto">
-        <Save className="h-4 w-4 mr-2" />
-        {saving ? "Saving…" : "Save Changes"}
-      </Button>
+      <RoleGate permission="edit_company" fallback={<p className="text-xs text-muted-foreground">Your role can read this company but not change it.</p>}>
+        <Button type="submit" disabled={saving} className="w-full sm:w-auto">
+          <Save className="h-4 w-4 mr-2" />
+          {saving ? "Saving…" : "Save Changes"}
+        </Button>
+      </RoleGate>
     </form>
   );
 }

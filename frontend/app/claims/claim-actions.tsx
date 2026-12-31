@@ -1,5 +1,6 @@
 "use client";
 
+import { RoleGate } from "@/components/auth/role-gate";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
@@ -166,7 +167,7 @@ export function ClaimRow({ claim }: { claim: ClaimRowData }) {
 
       {!claim.retired && (
         <div className="flex flex-wrap gap-2 pt-1">
-          <Button size="sm" disabled={busy} onClick={verify} data-testid="verify">Verify this version</Button>
+          <RoleGate permission="review_claim"><Button size="sm" disabled={busy} onClick={verify} data-testid="verify">Verify this version</Button></RoleGate>
           <Button size="sm" variant="outline" disabled={busy} onClick={dispute} data-testid="dispute">Dispute</Button>
           <Button size="sm" variant="outline" disabled={busy} onClick={() => setEditing((v) => !v)} data-testid="edit">{editing ? "Cancel" : "New version"}</Button>
           <Button size="sm" variant="ghost" disabled={busy} onClick={retire}>Retire</Button>
@@ -203,7 +204,7 @@ export function NewClaimForm() {
 
   return (
     <div className="space-y-2">
-      <Button size="sm" variant="outline" onClick={() => setOpen((v) => !v)} data-testid="new-claim">{open ? "Cancel" : "Add a claim"}</Button>
+      <RoleGate permission="edit_claim"><Button size="sm" variant="outline" onClick={() => setOpen((v) => !v)} data-testid="new-claim">{open ? "Cancel" : "Add a claim"}</Button></RoleGate>
       {open && (
         <form
           className="rounded-lg border bg-card p-4 space-y-3"

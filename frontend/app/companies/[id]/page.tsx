@@ -207,11 +207,13 @@ export default async function CompanyDetailPage({
                       )}
                       Contact
                     </span>
-                    <RefetchLogoButton
-                      companyId={company.id}
-                      website={company.website}
-                      companyName={company.company_name}
-                    />
+                    <RoleGate permission="edit_company">
+                      <RefetchLogoButton
+                        companyId={company.id}
+                        website={company.website}
+                        companyName={company.company_name}
+                      />
+                    </RoleGate>
                   </CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-2 text-sm">

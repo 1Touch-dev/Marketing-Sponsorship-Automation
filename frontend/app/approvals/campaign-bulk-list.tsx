@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { formatDate, truncate } from "@/lib/utils";
+import { RoleGate } from "@/components/auth/role-gate";
 
 export type CampaignBulkRow = {
   id: string;
@@ -107,6 +108,7 @@ export function CampaignBulkList({ campaigns }: { campaigns: CampaignBulkRow[] }
           />
           Select all
         </label>
+        <RoleGate permission="approve_proposal">
         <Button
           type="button"
           size="sm"
@@ -124,6 +126,7 @@ export function CampaignBulkList({ campaigns }: { campaigns: CampaignBulkRow[] }
         >
           Reject selected
         </Button>
+        </RoleGate>
       </div>
 
       {pending && count > 0 && (

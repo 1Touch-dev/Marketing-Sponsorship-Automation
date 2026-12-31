@@ -4,10 +4,22 @@ import { CompanyForm } from "../company-form";
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
+import { getCurrentPlatformUser } from "@/lib/auth/server-permission";
+import { can } from "@/lib/auth/roles";
+import { EmptyState } from "@/components/shared/empty-state";
 
 export const dynamic = "force-dynamic";
 
-export default function NewCompanyPage() {
+export default async function NewCompanyPage() {
+  const viewer = await getCurrentPlatformUser();
+  if (!viewer || !can(viewer.role, "create_company")) {
+    return (
+      <div className="p-6">
+        <PageHeader title="Add Company" description="Restricted" />
+        <EmptyState title="You do not have access to this page" description="Ask an administrator if you need it." />
+      </div>
+    );
+  }
   return (
     <>
       <PageHeader

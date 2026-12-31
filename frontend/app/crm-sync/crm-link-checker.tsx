@@ -1,5 +1,6 @@
 "use client";
 
+import { RoleGate } from "@/components/auth/role-gate";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -101,10 +102,12 @@ export function CrmLinkChecker() {
         <CardDescription>Reads Pipedrive first. Nothing is linked until you confirm a suggested pair.</CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
+        <RoleGate permission="manage_integrations">
         <Button type="button" size="sm" onClick={() => void dryRun()} disabled={loading || confirming}>
           {loading ? <Loader2 className="h-3.5 w-3.5 animate-spin mr-1.5" /> : null}
           {loading ? "Checking…" : "Check links"}
         </Button>
+        </RoleGate>
 
         {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
 

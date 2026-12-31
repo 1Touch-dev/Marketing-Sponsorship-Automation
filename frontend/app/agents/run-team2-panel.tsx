@@ -1,5 +1,6 @@
 "use client";
 
+import { RoleGate } from "@/components/auth/role-gate";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -39,10 +40,12 @@ export function RunTeam2Panel() {
               Runs Pipeline Hygiene, Renewal, and Reporting together, and advances any due email-sequence steps — one click for everything Team 2 does today.
             </CardDescription>
           </div>
+          <RoleGate permission="manage_agents">
           <Button onClick={runAll} disabled={loading} className="gap-1.5 bg-sky-600 hover:bg-sky-700 text-white">
             {loading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <PlayCircle className="h-3.5 w-3.5" />}
             {loading ? "Running…" : "Run All"}
           </Button>
+          </RoleGate>
         </div>
       </CardHeader>
       {result && (

@@ -34,7 +34,7 @@ export const runtime = "nodejs";
 export const maxDuration = 180;
 
 export async function POST() {
-  const auth = await requirePermission("run_intelligence");
+  const auth = await requirePermission("manage_agents");
   if ("error" in auth) return auth.error;
 
   const tenantId = auth.user.tenant_id;

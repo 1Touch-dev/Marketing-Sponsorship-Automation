@@ -1,5 +1,7 @@
 "use client";
 
+import { useUserRole } from "@/lib/auth/use-user-role";
+import { can } from "@/lib/auth/roles";
 import { useState, useRef, useCallback } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -65,6 +67,7 @@ export function OutreachAgentPanel({
   companyId: string;
   companyName: string;
 }) {
+  const { role } = useUserRole();
   const [panelState, setPanelState] = useState<PanelState>({ phase: "idle" });
   const [expanded, setExpanded] = useState(false);
   const [approving, setApproving] = useState(false);
@@ -326,7 +329,7 @@ export function OutreachAgentPanel({
           </div>
 
           <div className="flex items-center gap-2">
-            {isIdle && (
+            {isIdle && can(role, "create_proposal") && (
               <Button size="sm" onClick={startAgent} className="bg-violet-600 hover:bg-violet-700 text-white gap-1.5">
                 <Play className="h-3.5 w-3.5" />
                 Run Agent

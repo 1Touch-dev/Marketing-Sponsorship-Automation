@@ -9,6 +9,8 @@ import { Label } from "@/components/ui/label";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { HumanInTheLoopBadge } from "@/components/shared/human-in-the-loop-badge";
 import { useToast } from "@/components/ui/toaster";
+import { useUserRole } from "@/lib/auth/use-user-role";
+import { can } from "@/lib/auth/roles";
 import { Check, X, Pencil, ChevronLeft, ChevronRight, Mail, Loader2, ExternalLink, PartyPopper, Building2, Keyboard } from "lucide-react";
 
 export type ApprovalItem = {
@@ -43,6 +45,11 @@ type QueueTab = "all" | "proposal" | "campaign" | "email";
 
 export function ApprovalsCardView({ items, totals }: Props) {
   const { toast } = useToast();
+  const { role } = useUserRole();
+  const canDecide = can(role, "approve_proposal");
+  const canEditItem = canDecide || can(role, "edit_proposal");
+  const canDecideRef = useRef(false);
+  canDecideRef.current = canDecide;
   const [queueTab, setQueueTab] = useState<QueueTab>("all");
   const [currentIndex, setCurrentIndex] = useState(0);
   const [reviewed, setReviewed] = useState<Set<string>>(new Set());
@@ -126,7 +133,7 @@ export function ApprovalsCardView({ items, totals }: Props) {
 
   const handleAction = useCallback(
     async (action: "approved" | "rejected") => {
-      if (!currentItem || loading) return;
+      if (!currentItem || loading || !canDecideRef.current) return;
       setLoading(true);
       setActionError(null);
       setIsAnimating(true);
@@ -592,7 +599,7 @@ export function ApprovalsCardView({ items, totals }: Props) {
             )}
 
             <CardFooter className="flex justify-center gap-3 pt-4 pb-6">
-              <Button
+              {canDecide && <Button
                 variant="destructive"
                 size="lg"
                 onClick={() => void handleAction("rejected")}
@@ -601,8 +608,8 @@ export function ApprovalsCardView({ items, totals }: Props) {
               >
                 {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <X className="h-4 w-4" />}
                 Reject
-              </Button>
-              <Button
+              </Button>}
+              {canEditItem && <Button
                 variant="outline"
                 size="lg"
                 onClick={handleEdit}
@@ -610,8 +617,8 @@ export function ApprovalsCardView({ items, totals }: Props) {
               >
                 <Pencil className="h-4 w-4" />
                 Edit
-              </Button>
-              <Button
+              </Button>}
+              {canDecide && <Button
                 size="lg"
                 onClick={() => void handleAction("approved")}
                 disabled={loading}
@@ -619,7 +626,8 @@ export function ApprovalsCardView({ items, totals }: Props) {
               >
                 {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
                 Approve
-              </Button>
+              </Button>}
+              {!canEditItem && <p className="text-sm text-muted-foreground">Your role can read this queue but not decide.</p>}
             </CardFooter>
           </Card>
         </div>

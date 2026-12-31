@@ -118,12 +118,14 @@ export default async function CompaniesPage({
         layout="stacked"
         actions={
           <div className="flex flex-wrap items-start gap-2">
-            <BulkImportButton />
-            <BulkFetchLogosButton
-              companyIds={allFilteredForBulk.map((c) => c.id)}
-              missingCount={allFilteredForBulk.filter((c) => !c.logo_url).length}
-              hasFilters={hasFilters}
-            />
+            <RoleGate permission="create_company"><BulkImportButton /></RoleGate>
+            <RoleGate permission="edit_company">
+              <BulkFetchLogosButton
+                companyIds={allFilteredForBulk.map((c) => c.id)}
+                missingCount={allFilteredForBulk.filter((c) => !c.logo_url).length}
+                hasFilters={hasFilters}
+              />
+            </RoleGate>
             <a
               href="/api/export/companies"
               download

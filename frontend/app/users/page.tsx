@@ -4,10 +4,22 @@ import { PageHeader } from "@/components/shared/page-header";
 import UsersManager from "./users-manager";
 import { listAuthEmailsLower } from "@/lib/auth/password-links";
 import type { PlatformUser } from "@/lib/auth/roles";
+import { getCurrentPlatformUser } from "@/lib/auth/server-permission";
+import { can } from "@/lib/auth/roles";
+import { EmptyState } from "@/components/shared/empty-state";
 
 export const dynamic = "force-dynamic";
 
 export default async function UsersPage() {
+  const viewer = await getCurrentPlatformUser();
+  if (!viewer || !can(viewer.role, "manage_users")) {
+    return (
+      <div className="p-6">
+        <PageHeader title="Login accounts" description="Restricted" />
+        <EmptyState title="You do not have access to this page" description="Ask an administrator if you need it." />
+      </div>
+    );
+  }
   const sb = supabaseAdmin();
   const tenantId = await resolveTenantId();
   const { data: users, error: usersError } = await sb
