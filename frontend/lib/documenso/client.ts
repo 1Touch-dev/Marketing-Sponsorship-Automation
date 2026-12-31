@@ -131,16 +131,32 @@ export async function downloadSignedPdf(envelopeId: string): Promise<Buffer> {
   const itemId = envelope.envelopeItems[0]?.id;
   if (!itemId) throw new Error(`Envelope ${envelopeId} has no document items`);
 
-  const download = await documenso.envelopes.items.download({ envelopeItemId: itemId, version: "signed" });
-  const result = download.result as unknown;
+  // The SDK reads this answer as JSON, but the provider returns the PDF itself (Content-Type application/pdf), which made
+  // every download fail with "Unexpected Status or Content-Type". So the file is fetched directly.
+  return fetchSignedPdfBytes(itemId);
+}
 
-  if (typeof result === "string") {
-    // Pre-signed URL — fetch it directly.
-    const res = await fetch(result);
-    if (!res.ok) throw new Error(`Failed to fetch signed document: ${res.status}`);
-    return Buffer.from(await res.arrayBuffer());
+/** The provider's API address (override with DOCUMENSO_BASE_URL for a self-hosted install). */
+export function documensoApiBase(env: NodeJS.ProcessEnv = process.env): string {
+  return (env.DOCUMENSO_BASE_URL?.trim() || "https://app.documenso.com/api/v2").replace(/\/+$/, "");
+}
+
+async function fetchSignedPdfBytes(itemId: string, doFetch: typeof fetch = fetch): Promise<Buffer> {
+  const apiKey = process.env.DOCUMENSO_API_KEY;
+  if (!apiKey) throw new Error("DOCUMENSO_API_KEY not configured");
+  const res = await doFetch(`${documensoApiBase()}/envelope/item/${encodeURIComponent(itemId)}/download?version=signed`, {
+    headers: { Authorization: apiKey, Accept: "application/pdf, application/json" },
+    signal: AbortSignal.timeout(30_000),
+  });
+  if (!res.ok) throw new Error(`Failed to fetch signed document: ${res.status}`);
+  const type = res.headers.get("content-type") ?? "";
+  if (type.includes("application/json")) {
+    const json = (await res.json()) as { downloadUrl?: string; url?: string } | string;
+    const url = typeof json === "string" ? json : json.downloadUrl ?? json.url;
+    if (!url) throw new Error("The provider answered with JSON but no download address");
+    const file = await doFetch(url, { signal: AbortSignal.timeout(30_000) });
+    if (!file.ok) throw new Error(`Failed to fetch signed document: ${file.status}`);
+    return Buffer.from(await file.arrayBuffer());
   }
-  if (result instanceof ArrayBuffer) return Buffer.from(result);
-  if (Buffer.isBuffer(result)) return result;
-  throw new Error("Unexpected response shape from envelope item download — inspect and adjust downloadSignedPdf().");
+  return Buffer.from(await res.arrayBuffer());
 }
