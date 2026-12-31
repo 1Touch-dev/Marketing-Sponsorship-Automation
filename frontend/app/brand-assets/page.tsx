@@ -64,6 +64,17 @@ type BrandAsset = {
   sort_order: number;
 };
 
+/** The seed was applied more than once, so every pack exists twice; show each (type, name, season) once. */
+function dedupePacks<T extends { asset_type: string; name: string; season?: string | null }>(items: T[]): T[] {
+  const seen = new Set<string>();
+  return items.filter((p) => {
+    const key = `${p.asset_type}|${p.name}|${p.season ?? ""}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
 type BrandAssetPack = {
   id: string;
   name: string;
@@ -132,7 +143,7 @@ export default async function BrandAssetsPage() {
 
       {/* Asset packs grid */}
       <div className="space-y-8">
-        {(packs ?? []).map((pack) => {
+        {dedupePacks((packs ?? []) as unknown as BrandAssetPack[]).map((pack) => {
           const typedPack = pack as unknown as BrandAssetPack;
           const meta = ASSET_TYPE_META[typedPack.asset_type];
           const Icon = meta?.icon ?? Package;

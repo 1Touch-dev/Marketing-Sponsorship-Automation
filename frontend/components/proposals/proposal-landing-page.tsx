@@ -20,6 +20,7 @@ import {
   Image as ImageIcon, FileDown,
 } from "lucide-react";
 import Image from "next/image";
+import { withoutMarkdownMarks } from "@/lib/text/plain-marks";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Types
@@ -592,7 +593,7 @@ export function ProposalLandingPage({
             subtitle="Por que esta parceria é estratégica para o seu negócio">
             <div className="rounded-2xl bg-white border border-slate-200 shadow-sm p-7 sm:p-9">
               <p className="text-slate-700 text-lg sm:text-xl leading-relaxed font-light">
-                {content.executive_summary}
+                {withoutMarkdownMarks(content.executive_summary)}
               </p>
             </div>
           </Section>

@@ -27,7 +27,7 @@ export async function syncContractSignatureStatus(
   const sb = supabaseAdmin();
   const { data: contract } = await sb
     .from("contracts")
-    .select("id, tenant_id, documenso_envelope_id, signature_status")
+    .select("id, tenant_id, documenso_envelope_id, signature_status, signed_pdf_url")
     .eq("id", contractId)
     .maybeSingle();
 
@@ -51,8 +51,8 @@ export async function syncContractSignatureStatus(
   const updates: Record<string, unknown> = { signature_status: localStatus };
   const justCompleted = localStatus === "completed" && contract.signature_status !== "completed";
 
-  if (justCompleted) {
-    updates.signature_completed_at = completedAt ?? new Date().toISOString();
+  // A completed contract without its signed file gets it fetched, also on a later refresh when the first attempt failed.
+  if (localStatus === "completed" && !contract.signed_pdf_url) {
     try {
       const signedPdf = await downloadSignedPdf(contract.documenso_envelope_id);
       const path = `contracts/${contract.id}/signed_${Date.now()}.pdf`;
@@ -72,11 +72,18 @@ export async function syncContractSignatureStatus(
           document_path: path,
           document_url: (updates.signed_pdf_url as string) ?? null,
         });
+      } else {
+        console.error("[documenso] saving the signed document failed", uploadError.message);
       }
-    } catch {
-      // Non-fatal — retryable by polling/re-syncing again later.
+    } catch (err) {
+      // Non-fatal — the next status refresh tries again (the file is fetched whenever a completed contract has none stored).
+      console.error("[documenso] storing the signed document failed", err instanceof Error ? err.message : err);
     }
 
+  }
+
+  if (justCompleted) {
+    updates.signature_completed_at = completedAt ?? new Date().toISOString();
     await recordEvidenceSafe(sb, String((contract as { tenant_id: string }).tenant_id), contract.id, {
       evidence_type: "envelope_completed",
       source: "provider",

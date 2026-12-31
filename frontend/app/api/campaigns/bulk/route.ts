@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import { invokeClaude } from "@/lib/bedrock/client";
-import { PROMPT_VERSION } from "@/lib/bedrock/prompts";
+import { PROMPT_VERSION, strategyVariantsPrompt, pricingTiersPrompt } from "@/lib/bedrock/prompts";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 import { requirePermission } from "@/lib/auth/server-permission";
 import { resolveClubContext } from "@/lib/tenants/club-context";
@@ -74,6 +74,9 @@ Return JSON: { title, summary (2-3 sentences), activation (2-3 sentences about $
     });
     const camp = (campaignRes.json ?? {}) as { title?: string; summary?: string; activation?: string };
 
+    const companyPromptCtx = { company_name: company.company_name, industry: company.industry, website: company.website, country: company.country ?? "BR", notes: company.notes };
+    const campaignPromptCtx = { title: camp.title ?? `${clubName} × ${company.company_name}`, summary: camp.summary ?? null };
+
     // --- Step 2: Proposal content + variants + pricing in parallel ---
     const [proposalRes, variantsRes, pricingRes] = await Promise.all([
       invokeClaude<unknown>({
@@ -85,23 +88,20 @@ Campaign: ${camp.title ?? "Partnership Proposal"}
 Return JSON: { executive_summary, campaign_rationale, sponsorship_value, activation_plan, deliverables (array of 5), investment_note, cta, title }` }],
         json: true, maxTokens: 1200, temperature: 0.65,
       }),
-      invokeClaude<unknown>({
-        system: `You are a ${clubName} sponsorship strategy expert. Respond in JSON.`,
-        messages: [{ role: "user", content: `3 strategy variants for ${clubName} × ${company.company_name} (${company.industry ?? "general"}).
-Return JSON: { strategies: [{ name, tagline, description, key_benefits (array), estimated_reach, best_for }] }` }],
-        json: true, maxTokens: 900, temperature: 0.75,
-      }),
-      invokeClaude<unknown>({
-        system: `You are a ${clubName} sponsorship pricing expert. Respond in JSON.`,
-        messages: [{ role: "user", content: `3 pricing tiers for ${clubName} × ${company.company_name} (${company.industry ?? "general"}, ${company.country ?? "BR"}).
-Return JSON: { tiers: [{ name, price_brl, description, includes (array), best_for, roi_estimate }] }` }],
-        json: true, maxTokens: 700, temperature: 0.6,
-      }),
+      // the same prompts and checks the single-proposal route uses, so the answer has the shape the checker accepts
+      (async () => {
+        const pt = strategyVariantsPrompt({ company: companyPromptCtx, campaign: campaignPromptCtx, tenant });
+        return invokeClaude<unknown>({ system: pt.system, messages: [{ role: "user", content: pt.user }], json: true, maxTokens: 2500, temperature: 0.75 });
+      })(),
+      (async () => {
+        const pt = pricingTiersPrompt({ company: companyPromptCtx, campaign: campaignPromptCtx, tenant });
+        return invokeClaude<unknown>({ system: pt.system, messages: [{ role: "user", content: pt.user }], json: true, maxTokens: 2000, temperature: 0.6 });
+      })(),
     ]);
 
     const parsedProposal = proposalContentSchema.safeParse(proposalRes.json);
-    const parsedVariants = strategyVariantsResponseSchema.safeParse(variantsRes.json);
-    const parsedPricing = pricingTiersResponseSchema.safeParse(pricingRes.json);
+    const parsedVariants = strategyVariantsResponseSchema.safeParse(normalizeStrategyVariants(variantsRes.json));
+    const parsedPricing = pricingTiersResponseSchema.safeParse(normalizePricingTiers(pricingRes.json));
 
     const proposalContent = parsedProposal.success
       ? (parsedProposal.data as unknown as ProposalContent)
@@ -114,12 +114,8 @@ Return JSON: { tiers: [{ name, price_brl, description, includes (array), best_fo
         activation: camp.activation ?? null,
       },
       proposal: proposalContent,
-      strategy_variants: parsedVariants.success
-        ? (normalizeStrategyVariants(parsedVariants.data) as { strategies: StrategyVariant[] }).strategies
-        : [],
-      pricing_tiers: parsedPricing.success
-        ? (normalizePricingTiers(parsedPricing.data) as { tiers: PricingTier[] }).tiers
-        : [],
+      strategy_variants: parsedVariants.success ? (parsedVariants.data.variants as unknown as StrategyVariant[]) : [],
+      pricing_tiers: parsedPricing.success ? (parsedPricing.data.tiers as unknown as PricingTier[]) : [],
     };
   } catch (e) {
     return {

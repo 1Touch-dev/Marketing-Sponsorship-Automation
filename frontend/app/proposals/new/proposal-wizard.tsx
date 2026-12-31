@@ -21,7 +21,8 @@ type Company = {
   website: string | null; logo_url: string | null; notes: string | null;
   contact_name: string | null; contact_email: string | null;
 };
-type Campaign = { id: string; title: string; summary: string | null; status: string };
+type Campaign = { id: string; title: string; summary: string | null; status: string; company_id?: string | null };
+const MAX_AUTO_COUNTERPARTS = 3;
 type MatchOption = { id: string; opponent: string; match_date: string };
 type ProposalType = "sponsorship" | "barter" | "lei_de_incentivo" | "mixed" | "esg_community" | "local_business" | "national_brand" | "nil_creator" | "grant_esg" | "exhibitor_package";
 type BarterSplitTemplateKey = "full_barter" | "25_75" | "50_50" | "75_25";
@@ -384,7 +385,7 @@ export function ProposalWizard({
             !selectedInventoryLines.find(l => l.inventory_id === i.id) &&
             i.id !== item.id &&
             effectiveAvailability(i).state !== "sold_out"
-          )
+          ).slice(0, MAX_AUTO_COUNTERPARTS) // a category can hold a dozen items; suggest a few, the rest can be added by hand
         : [];
       const counterpartLines = counterpartItems.map(ci => ({
         inventory_id: ci.id,
@@ -402,7 +403,11 @@ export function ProposalWizard({
   }
 
   function updateLineQty(inventoryId: string, qty: number) {
-    setSelectedInventoryLines(prev => prev.map(l => l.inventory_id === inventoryId ? { ...l, quantity: Math.max(1, qty) } : l));
+    // never more units than are left in the catalog
+    const item = dbInventory.find(i => i.id === inventoryId);
+    const remaining = item ? effectiveAvailability(item).remaining : Infinity;
+    if (qty > remaining) toast({ variant: "destructive", title: `Only ${remaining} available`, description: item?.name });
+    setSelectedInventoryLines(prev => prev.map(l => l.inventory_id === inventoryId ? { ...l, quantity: Math.min(Math.max(1, qty), Math.max(1, remaining)) } : l));
   }
 
   /** GC-10: null rates are unpriced — show "price on request" instead of R$ 0. */
@@ -444,7 +449,8 @@ export function ProposalWizard({
     setGenerating(true);
     try {
       // Step 1: create campaign if none selected
-      const campaign = campaigns.find(c => c.status === "active") ?? null;
+      // only a club-wide campaign or one made for this company; never another sponsor's
+      const campaign = campaigns.find(c => c.status === "active" && (!c.company_id || c.company_id === selectedCompany?.id)) ?? null;
 
       // Step 2: generate via existing proposal generation pipeline
       const res = await fetch("/api/proposals/wizard/generate", {
@@ -490,7 +496,12 @@ export function ProposalWizard({
     c.company_name.toLowerCase().includes(companySearch.toLowerCase()) ||
     (c.industry ?? "").toLowerCase().includes(companySearch.toLowerCase())
   );
-  const filteredCompanies = companySearch ? allFilteredCompanies : allFilteredCompanies.slice(0, COMPANY_PICKER_LIMIT);
+  // the chosen company is always listed (first), even when it is beyond the first 40 of the unfiltered browse list
+  const browsed = companySearch ? allFilteredCompanies : allFilteredCompanies.slice(0, COMPANY_PICKER_LIMIT);
+  const filteredCompanies = selectedCompany && !browsed.some(c => c.id === selectedCompany.id)
+    ? [selectedCompany, ...browsed]
+    : browsed;
+  const companiesHidden = companySearch ? 0 : Math.max(0, allFilteredCompanies.length - COMPANY_PICKER_LIMIT);
 
   const INVENTORY_PAGE_SIZE = 8;
   const inventorySearchLower = inventorySearch.trim().toLowerCase();
@@ -612,6 +623,9 @@ export function ProposalWizard({
               onChange={e => setCompanySearch(e.target.value)}
               className="w-full rounded-lg border bg-background px-3 py-2 text-sm text-foreground placeholder:text-slate-400 outline-none focus:ring-1 focus:ring-ring"
             />
+            {companiesHidden > 0 && (
+              <p className="text-xs text-muted-foreground">Showing {COMPANY_PICKER_LIMIT} of {allFilteredCompanies.length} companies. Type a name above to find the rest.</p>
+            )}
             <div className="max-h-80 overflow-y-auto space-y-2 pr-1">
               {filteredCompanies.map(c => (
                 <button

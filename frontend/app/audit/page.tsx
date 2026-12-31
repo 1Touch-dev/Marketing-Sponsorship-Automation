@@ -104,14 +104,14 @@ export default async function AuditPage({
           description="Audit logs are created automatically as you use the platform."
         />
       ) : (
-        <div className="rounded-lg border overflow-hidden">
+        <div className="rounded-lg border overflow-x-auto">
           <table className="w-full text-sm">
             <thead className="bg-muted/50 text-left">
               <tr>
                 <th className="px-4 py-2 font-medium">Action</th>
                 <th className="px-4 py-2 font-medium hidden sm:table-cell">Entity</th>
                 <th className="px-4 py-2 font-medium hidden md:table-cell">Actor</th>
-                <th className="px-4 py-2 font-medium">Time</th>
+                <th className="px-4 py-2 font-medium whitespace-nowrap">Time</th>
               </tr>
             </thead>
             <tbody className="divide-y">

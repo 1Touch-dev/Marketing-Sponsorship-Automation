@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toaster";
 import { Link2, Copy, ExternalLink, Link2Off, Check, Eye } from "lucide-react";
@@ -22,6 +23,7 @@ export function ProposalShareButton({
   sponsorReady = false,
   needsFreeze = false,
 }: ProposalShareButtonProps) {
+  const router = useRouter();
   const [token, setToken] = useState(shareToken);
   const [loading, setLoading] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -83,6 +85,7 @@ export function ProposalShareButton({
       if (!res.ok) throw new Error("Revoke failed");
       setToken(null);
       toast({ title: "Link revoked" });
+      router.refresh(); // buttons elsewhere on the page (WhatsApp, PDF) must stop holding the dead link
     } catch (err) {
       toast({ title: "Error", description: err instanceof Error ? err.message : "Unknown", variant: "destructive" });
     } finally {

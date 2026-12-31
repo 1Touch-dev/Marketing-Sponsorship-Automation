@@ -37,7 +37,14 @@ export default async function LeiDeIncentivoPage() {
     if (error?.message?.includes("not find") || error?.message?.includes("does not exist")) {
       migrationNeeded = true;
     } else {
-      projects = (data ?? []) as Record<string, unknown>[];
+      // the same projects were stored several times; list each (name, type, law, budget) once so totals are not multiplied
+      const seen = new Set<string>();
+      projects = ((data ?? []) as Record<string, unknown>[]).filter((p) => {
+        const key = [p.name, p.project_type ?? p.type, p.law, p.budget_total].map((v) => String(v ?? "")).join("|").toLowerCase();
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      });
     }
   } catch {
     migrationNeeded = true;

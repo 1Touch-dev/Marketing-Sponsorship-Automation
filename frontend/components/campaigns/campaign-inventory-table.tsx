@@ -201,7 +201,7 @@ export function CampaignInventoryTable({ campaignId, initialLines = [], onSaved 
           )}
           <button
             onClick={save}
-            disabled={saving || lines.length === 0}
+            disabled={saving}
             className="flex items-center gap-1.5 rounded-lg bg-green-600 hover:bg-green-700 text-white px-3 py-1.5 text-xs font-semibold transition-colors disabled:opacity-50"
           >
             {saving ? <Loader2 className="h-3 w-3 animate-spin" /> : <Save className="h-3 w-3" />}

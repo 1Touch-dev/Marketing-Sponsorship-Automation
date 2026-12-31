@@ -4,6 +4,7 @@
  * Supports: local, Paraná, Brazil national, international scopes.
  */
 
+import { completeObjectsFromArray } from "@/lib/ai/loose-array";
 import { NextResponse } from "next/server";
 import { batchSearchGoogle, summarizeApifyFailure, type ApifySearchFailure } from "@/lib/intelligence/google-search";
 import { invokeClaude } from "@/lib/bedrock/client";
@@ -180,15 +181,15 @@ Return JSON ONLY:
   ]
 }`;
 
-  const result = await invokeClaude({ messages: [{ role: "user", content: prompt }], maxTokens: 2500, temperature: 0.4 });
+  const result = await invokeClaude({ messages: [{ role: "user", content: prompt }], maxTokens: 6000, temperature: 0.4 });
+  // up to 25 brands do not fit in a short answer; a reply that was cut off still gives every complete entry
+  let brands: DiscoveredBrand[] = [];
   try {
     const match = result.text.match(/\{[\s\S]*\}/);
-    if (match) {
-      const parsed = JSON.parse(match[0]) as { brands?: DiscoveredBrand[] };
-      return (parsed.brands ?? []).map((b) => ({ ...b, source: domains.some((d) => d.domain === b.domain) ? "apify_search" : "ai_generated" } as DiscoveredBrand));
-    }
-  } catch { /* */ }
-  return [];
+    if (match) brands = (JSON.parse(match[0]) as { brands?: DiscoveredBrand[] }).brands ?? [];
+  } catch { /* cut off or not valid JSON: read what is complete */ }
+  if (brands.length === 0) brands = completeObjectsFromArray<DiscoveredBrand>(result.text, "brands");
+  return brands.map((b) => ({ ...b, source: domains.some((d) => d.domain === b.domain) ? "apify_search" : "ai_generated" } as DiscoveredBrand));
 }
 
 // ── Query builders ────────────────────────────────────────────────────────────

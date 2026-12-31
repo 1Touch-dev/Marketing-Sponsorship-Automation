@@ -23,12 +23,14 @@ const STATUS_CONFIG: Record<string, { label: string; color: string; icon: React.
   failed: { label: "Failed", color: "text-red-600 bg-red-50 dark:bg-red-900/30", icon: XCircle },
 };
 
-export function AssetLibraryClient({ assets, proposals, companies, campaigns, loadError = null }: {
+export function AssetLibraryClient({ assets, proposals, companies, campaigns, loadError = null, totalCount = null }: {
   assets: Asset[];
   proposals: Array<{ id: string; title: string }>;
   companies: Array<{ id: string; company_name: string }>;
   campaigns: Array<{ id: string; title: string; company_id: string | null }>;
   loadError?: string | null;
+  /** all images in the library; the filters below only look at the ones loaded on this page */
+  totalCount?: number | null;
 }) {
   const { toast } = useToast();
   const [search, setSearch] = useState("");
@@ -171,11 +173,14 @@ export function AssetLibraryClient({ assets, proposals, companies, campaigns, lo
 
   return (
     <div className="space-y-4">
+      {totalCount !== null && totalCount > assets.length && (
+      <p className="text-xs text-muted-foreground">Search and filters look only at the {assets.length} images on this page (of {totalCount} in the library). Use the page buttons below to reach the others.</p>
+    )}
       {/* Filters */}
       <div className="flex flex-wrap items-center gap-3">
         <div className="relative flex-1 min-w-[200px] max-w-sm">
           <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
-          <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search assets…" aria-label="Search assets" className="pl-8 pr-3 py-1.5 w-full rounded-lg border bg-card text-sm outline-none focus:ring-2 ring-primary/30" />
+        <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search assets…" aria-label="Search assets" className="pl-8 pr-3 py-1.5 w-full rounded-lg border bg-card text-sm outline-none focus:ring-2 ring-primary/30" />
         </div>
         <div className="flex gap-1 flex-wrap">
           {statusList.map(s => {

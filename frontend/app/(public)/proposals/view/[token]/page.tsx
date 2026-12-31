@@ -208,7 +208,7 @@ export default async function PublicProposalViewPage({
   }
 
   return (
-    <div className="min-h-screen w-full bg-white pb-24">
+    <div className="min-h-screen w-full bg-white pb-44 sm:pb-24 print:pb-0">
       <title>{p.title} — {company?.company_name ?? clubName}</title>
       {!staff && (
         <ViewTracker proposalId={p.id} token={params.token} variant={ab.trackVariant ?? "A"} />

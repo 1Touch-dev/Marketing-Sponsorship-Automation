@@ -6,6 +6,8 @@ export const runtime = "nodejs";
 export const maxDuration = 60;
 
 interface CsvRow {
+  /** line number in the file, so messages point at the right row */
+  line: number;
   email: string;
   full_name?: string;
   title?: string;
@@ -53,9 +55,11 @@ function parseCsv(text: string): CsvRow[] {
       row[h] = (values[idx] ?? "").replace(/^"|"$/g, "").trim();
     });
 
-    if (row.email) {
+    // A row with any content but no email is kept so it can be reported, not silently dropped.
+    if (Object.values(row).some((v) => v)) {
       rows.push({
-        email: row.email,
+        line: i + 1,
+        email: row.email ?? "",
         full_name: row.full_name || row.name || undefined,
         title: row.title || row.job_title || undefined,
         department: row.department || undefined,
@@ -117,10 +121,10 @@ export async function POST(req: Request) {
 
     for (let i = 0; i < rows.length; i++) {
       const row = rows[i];
-      const rowLabel = `Row ${i + 2} (${row.email})`;
+      const rowLabel = row.email ? `Line ${row.line} (${row.email})` : `Line ${row.line}`;
 
       if (!row.email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(row.email)) {
-        errors.push(`${rowLabel}: invalid email`);
+        errors.push(row.email ? `${rowLabel}: invalid email` : `${rowLabel}: no email address, so the row was skipped`);
         continue;
       }
 
@@ -140,6 +144,7 @@ export async function POST(req: Request) {
           if (newCo) {
             company_id = newCo.id;
             companyMap.set(key, newCo.id);
+            errors.push(`${rowLabel}: the company "${row.company_name}" did not exist, so a new company was created for it`);
           }
         }
       }

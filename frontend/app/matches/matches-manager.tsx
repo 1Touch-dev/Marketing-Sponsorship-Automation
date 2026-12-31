@@ -185,6 +185,31 @@ export function MatchesManager({
     }
   }
 
+  /** Change a match's opponent or date. The API already supports it; the page had no way to ask for it. */
+  async function editMatch(m: Match) {
+    const opponent = window.prompt("Opponent", m.opponent);
+    if (opponent === null) return;
+    const date = window.prompt("Match date (YYYY-MM-DD)", m.match_date.slice(0, 10));
+    if (date === null) return;
+    if (!opponent.trim()) { toast({ variant: "destructive", title: "The opponent cannot be empty" }); return; }
+    setBusy(true);
+    try {
+      const res = await fetch(`/api/matches/${m.id}`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ opponent: opponent.trim(), match_date: date.trim() }),
+      });
+      const j = (await res.json().catch(() => ({}))) as { error?: string; data?: Partial<Match> };
+      if (!res.ok) throw new Error(j.error ?? `Save failed (${res.status})`);
+      setMatches((prev) => prev.map((x) => (x.id === m.id ? { ...x, opponent: opponent.trim(), match_date: date.trim() } : x)));
+      toast({ variant: "success", title: "Match updated" });
+    } catch (e) {
+      toast({ variant: "destructive", title: "Could not update the match", description: e instanceof Error ? e.message : "" });
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function deleteMatch(id: string) {
     if (!window.confirm("Delete this match? Delivery items linked to it will be unlinked from it.")) return;
     setBusy(true);
@@ -371,6 +396,17 @@ export function MatchesManager({
                     className="text-xs underline"
                   >
                     What&apos;s due
+                  </button>
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      void editMatch(m);
+                    }}
+                    disabled={busy}
+                    className="text-xs underline"
+                    title="Edit opponent or date"
+                  >
+                    Edit
                   </button>
                   <button
                     onClick={(e) => {

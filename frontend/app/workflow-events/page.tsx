@@ -4,6 +4,7 @@ import { PageHeader } from "@/components/shared/page-header";
 import { EmptyState } from "@/components/shared/empty-state";
 import { Badge } from "@/components/ui/badge";
 import { formatDate } from "@/lib/utils";
+import { HojeDismissWorkflow } from "../hoje-dismiss-workflow";
 
 export const dynamic = "force-dynamic";
 
@@ -100,6 +101,7 @@ export default async function WorkflowEventsPage({
                 <th className="px-4 py-2 font-medium hidden md:table-cell">Attempt</th>
                 <th className="px-4 py-2 font-medium hidden lg:table-cell">Error</th>
                 <th className="px-4 py-2 font-medium">Time</th>
+                <th className="px-4 py-2 font-medium"><span className="sr-only">Actions</span></th>
               </tr>
             </thead>
             <tbody className="divide-y">
@@ -127,6 +129,9 @@ export default async function WorkflowEventsPage({
                   </td>
                   <td className="px-4 py-2 text-xs text-muted-foreground whitespace-nowrap">
                     {formatDate(e.created_at)}
+                  </td>
+                  <td className="px-4 py-2 text-right">
+                    {e.status === "failed" ? <HojeDismissWorkflow eventId={e.id} /> : null}
                   </td>
                 </tr>
               ))}
