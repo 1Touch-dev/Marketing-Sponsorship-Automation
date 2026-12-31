@@ -87,6 +87,7 @@ export function MockupForm({ mockupTypes }: { mockupTypes: Record<string, { labe
           <select id="ai_provider" name="ai_provider" className={selectCls}>
             <option value="manual">Manual Upload</option>
           </select>
+          <p className="text-xs text-muted-foreground">Saving only records this request as Pending. No image is generated here; to generate one, use the mockup tools on a proposal.</p>
         </div>
         <div className="space-y-1.5">
           <Label htmlFor="placement_zone">Placement Zone</Label>
