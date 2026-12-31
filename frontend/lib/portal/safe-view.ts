@@ -92,7 +92,8 @@ export function sponsorRecap(issued: Rec, content?: unknown): Rec {
   };
   if (content !== undefined) {
     out.contract = pick(rec(c.contract), ["contract_number", "title", "start_date", "end_date"]);
-    out.commitments = c.commitments ?? null;
+    // the counts only: each line names the club's owner for the task, which a sponsor must not receive
+    out.commitments = c.commitments ? pick(rec(c.commitments), ["sold", "scheduled", "delivered", "evidenced", "accepted", "waived", "open", "overdue"]) : null;
     out.measured = list(c.measured).map((f) => pick(rec(f), ["label", "value", "unit", "source", "period"]));
   }
   return out;
