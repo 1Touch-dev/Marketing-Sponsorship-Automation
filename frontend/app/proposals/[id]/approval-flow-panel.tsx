@@ -358,7 +358,7 @@ export function ApprovalFlowPanel({
             <FileCheck2 className="h-4 w-4 text-green-600 shrink-0" />
             <div>
               <p className="text-xs font-semibold text-green-800 dark:text-green-300">Deal active! 🎉</p>
-              <p className="text-[11px] text-green-600 dark:text-green-400">Sponsorship is signed and in contract.</p>
+              <p className="text-[11px] text-green-600 dark:text-green-400">Sponsorship is in contract. Whether it has been signed is shown in the contract section below.</p>
             </div>
             {shareToken && (
               <Button size="sm" variant="outline" className="ml-auto text-xs gap-1" asChild>
