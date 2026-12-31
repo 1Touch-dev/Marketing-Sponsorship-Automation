@@ -22,6 +22,7 @@ type Company = {
   contact_name: string | null; contact_email: string | null;
 };
 type Campaign = { id: string; title: string; summary: string | null; status: string; company_id?: string | null };
+const MAX_AUTO_COUNTERPARTS = 3;
 type MatchOption = { id: string; opponent: string; match_date: string };
 type ProposalType = "sponsorship" | "barter" | "lei_de_incentivo" | "mixed" | "esg_community" | "local_business" | "national_brand" | "nil_creator" | "grant_esg" | "exhibitor_package";
 type BarterSplitTemplateKey = "full_barter" | "25_75" | "50_50" | "75_25";
@@ -384,7 +385,7 @@ export function ProposalWizard({
             !selectedInventoryLines.find(l => l.inventory_id === i.id) &&
             i.id !== item.id &&
             effectiveAvailability(i).state !== "sold_out"
-          )
+          ).slice(0, MAX_AUTO_COUNTERPARTS) // a category can hold a dozen items; suggest a few, the rest can be added by hand
         : [];
       const counterpartLines = counterpartItems.map(ci => ({
         inventory_id: ci.id,
@@ -402,7 +403,11 @@ export function ProposalWizard({
   }
 
   function updateLineQty(inventoryId: string, qty: number) {
-    setSelectedInventoryLines(prev => prev.map(l => l.inventory_id === inventoryId ? { ...l, quantity: Math.max(1, qty) } : l));
+    // never more units than are left in the catalog
+    const item = dbInventory.find(i => i.id === inventoryId);
+    const remaining = item ? effectiveAvailability(item).remaining : Infinity;
+    if (qty > remaining) toast({ variant: "destructive", title: `Only ${remaining} available`, description: item?.name });
+    setSelectedInventoryLines(prev => prev.map(l => l.inventory_id === inventoryId ? { ...l, quantity: Math.min(Math.max(1, qty), Math.max(1, remaining)) } : l));
   }
 
   /** GC-10: null rates are unpriced — show "price on request" instead of R$ 0. */
