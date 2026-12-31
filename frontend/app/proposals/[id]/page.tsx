@@ -643,7 +643,7 @@ export default async function ProposalDetailPage({ params }: { params: { id: str
           <Card>
             <CardHeader className="pb-3">
               <CardTitle className="text-base">Documents</CardTitle>
-              <CardDescription>Attachments downloadable from the share page</CardDescription>
+              <CardDescription>Attachments downloadable from the share page. The share page shows the frozen, approved version, so a document added after the wording was frozen appears there only after the proposal is approved and frozen again.</CardDescription>
             </CardHeader>
             <CardContent>
               <DocumentBundleManager
