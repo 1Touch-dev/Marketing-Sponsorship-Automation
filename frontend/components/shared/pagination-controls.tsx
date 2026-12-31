@@ -45,25 +45,33 @@ export function PaginationControls({
         Showing {start}–{end} of {totalCount}
       </span>
       <div className="flex items-center gap-1">
-        <Link
-          href={hrefForPage(Math.max(1, page - 1))}
-          className={`inline-flex items-center gap-1 rounded-md border px-2.5 py-1.5 text-xs font-medium transition-colors ${
-            page <= 1 ? "pointer-events-none opacity-40" : "hover:bg-accent"
-          }`}
-        >
-          <ChevronLeft className="h-3.5 w-3.5" /> Previous
-        </Link>
+        {page <= 1 ? (
+          <span aria-disabled="true" className="inline-flex items-center gap-1 rounded-md border px-2.5 py-1.5 text-xs font-medium opacity-40">
+            <ChevronLeft className="h-3.5 w-3.5" /> Previous
+          </span>
+        ) : (
+          <Link
+            href={hrefForPage(page - 1)}
+            className="inline-flex items-center gap-1 rounded-md border px-2.5 py-1.5 text-xs font-medium transition-colors hover:bg-accent"
+          >
+            <ChevronLeft className="h-3.5 w-3.5" /> Previous
+          </Link>
+        )}
         <span className="px-2 text-xs text-muted-foreground">
           Page {page} of {totalPages}
         </span>
-        <Link
-          href={hrefForPage(Math.min(totalPages, page + 1))}
-          className={`inline-flex items-center gap-1 rounded-md border px-2.5 py-1.5 text-xs font-medium transition-colors ${
-            page >= totalPages ? "pointer-events-none opacity-40" : "hover:bg-accent"
-          }`}
-        >
-          Next <ChevronRight className="h-3.5 w-3.5" />
-        </Link>
+        {page >= totalPages ? (
+          <span aria-disabled="true" className="inline-flex items-center gap-1 rounded-md border px-2.5 py-1.5 text-xs font-medium opacity-40">
+            Next <ChevronRight className="h-3.5 w-3.5" />
+          </span>
+        ) : (
+          <Link
+            href={hrefForPage(page + 1)}
+            className="inline-flex items-center gap-1 rounded-md border px-2.5 py-1.5 text-xs font-medium transition-colors hover:bg-accent"
+          >
+            Next <ChevronRight className="h-3.5 w-3.5" />
+          </Link>
+        )}
       </div>
     </div>
   );
