@@ -103,6 +103,12 @@ export default async function CompanyDetailPage({
                 All Companies
               </Button>
             </Link>
+            <Link href={`/companies/${company.id}/brief`}>
+              <Button variant="outline" size="sm">
+                <FileText className="h-4 w-4 mr-1" />
+                Buyer brief
+              </Button>
+            </Link>
             <Link href={`/campaigns?company=${company.id}`}>
               <Button variant="outline" size="sm">
                 <Activity className="h-4 w-4 mr-1" />
@@ -194,7 +200,13 @@ export default async function CompanyDetailPage({
               <Card>
                 <CardHeader className="pb-3">
                   <CardTitle className="text-sm text-muted-foreground uppercase tracking-wide flex items-center justify-between">
-                    <span>Contact</span>
+                    <span className="flex items-center gap-2">
+                      {company.logo_url && (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={company.logo_url} alt={`${company.company_name} logo`} className="h-8 w-8 rounded border bg-white object-contain" />
+                      )}
+                      Contact
+                    </span>
                     <RefetchLogoButton
                       companyId={company.id}
                       website={company.website}
