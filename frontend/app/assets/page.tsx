@@ -113,6 +113,7 @@ export default async function AssetsPage({
         companies={(companies ?? []) as Array<{ id: string; company_name: string }>}
         campaigns={(campaigns ?? []) as Array<{ id: string; title: string; company_id: string | null }>}
         loadError={jobsError?.message ?? null}
+        totalCount={totalCount}
       />
 
       {!jobsError && (
