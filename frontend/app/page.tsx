@@ -248,11 +248,16 @@ async function loadDashboard() {
   const contractValueExtra = m.contracted_value_brl.extra ?? {};
   const pipelineExtra = m.pipeline_value_brl.extra ?? {};
 
+  const weekAgo = new Date(Date.now() - 7 * 86_400_000).toISOString();
+  const newCompaniesWeek = await sb.from("companies").select("id", { count: "exact", head: true }).eq("tenant_id", tenantId).neq("status", "closed").gte("created_at", weekAgo);
+
   return {
+    newCompaniesWeekCount: newCompaniesWeek.count ?? 0,
     companyCount: companies.count ?? 0,
     campaignCount: campaigns.count ?? 0,
     proposalCount: m.proposals_live.value ?? 0,
     pendingApprovalCount: m.approvals_pending_total.value ?? 0,
+    proposalsAwaitingCount: m.proposals_awaiting_approval.value ?? 0,
     pendingFollowupCount: pendingFollowups.count ?? 0,
     failedWorkflowCount: failedWorkflows.count,
     workListError:
@@ -337,7 +342,7 @@ export default async function DashboardPage() {
       href: "/companies",
       color: "text-blue-500",
       bg: "bg-blue-50 dark:bg-blue-900/20",
-      trend: "+5 this week",
+      trend: `+${d.newCompaniesWeekCount} this week`,
     },
     {
       label: "Proposals",
@@ -346,7 +351,7 @@ export default async function DashboardPage() {
       href: "/proposals",
       color: "text-purple-500",
       bg: "bg-purple-50 dark:bg-purple-900/20",
-      trend: d.pendingApprovalCount > 0 ? `${d.pendingApprovalCount} need review` : "All up to date",
+      trend: d.proposalsAwaitingCount > 0 ? `${d.proposalsAwaitingCount} need review` : "All up to date",
     },
     {
       label: "Campaigns",
@@ -715,7 +720,7 @@ export default async function DashboardPage() {
           </p>
         </div>
 
-        <Link href="/emails?status=opened" className="rounded-xl border bg-card p-4 hover:border-primary/30 transition-all">
+        <Link href="/emails" className="rounded-xl border bg-card p-4 hover:border-primary/30 transition-all">
           <div className="flex items-center gap-2 mb-1">
             <MailOpen className="h-4 w-4 text-teal-600" />
             <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Email Open Rate</span>
