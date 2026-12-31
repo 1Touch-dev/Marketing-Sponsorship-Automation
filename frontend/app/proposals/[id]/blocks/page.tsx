@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import { blockText } from "@/lib/proposals/block-text";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import { resolveTenantId } from "@/lib/tenants/current";
 import { PageHeader } from "@/components/shared/page-header";
@@ -22,17 +23,29 @@ export default async function ProposalBlocksPage({ params }: { params: { id: str
 
   const content = (proposal.content ?? {}) as Record<string, unknown>;
 
+  const pick = (c: Record<string, unknown>, ...keys: string[]) => {
+    const found = keys.find((k) => c[k] !== undefined && c[k] !== null && c[k] !== "");
+    return blockText(found ? c[found] : "");
+  };
+  // sections stored as a list or object are shown as text; saving them back is left to sections the person edits
+  const isStructured = (...keys: string[]) => { const k = keys.find((x) => content[x] !== undefined && content[x] !== null && content[x] !== ""); return !!k && typeof content[k] !== "string"; };
+
+  const SOURCE_KEYS: Record<string, string[]> = {
+    executive_summary: ["executive_summary", "summary"], company_intelligence: ["company_intelligence", "analysis"],
+    sponsorship_strategy: ["sponsorship_strategy", "strategy"], activation_plan: ["activation_plan", "activations"],
+    deliverables: ["deliverables"], pricing_table: ["pricing_table", "pricing"], about_coritiba: ["about_coritiba"], next_steps: ["next_steps", "cta"],
+  };
   // Build initial sections from proposal content
   const builtInSections = [
-    { id: "executive_summary", title: "Executive Summary", icon: "📋", content: content.executive_summary as string ?? content.summary as string ?? "" },
-    { id: "company_intelligence", title: "Company Intelligence", icon: "🧠", content: content.company_intelligence as string ?? content.analysis as string ?? "" },
-    { id: "sponsorship_strategy", title: "Sponsorship Strategy", icon: "🎯", content: content.sponsorship_strategy as string ?? content.strategy as string ?? "" },
-    { id: "activation_plan", title: "Activation Plan", icon: "⚡", content: content.activation_plan as string ?? content.activations as string ?? "" },
-    { id: "deliverables", title: "Deliverables & Benefits", icon: "📦", content: content.deliverables as string ?? "" },
-    { id: "pricing_table", title: "Pricing & Investment", icon: "💰", content: content.pricing_table as string ?? content.pricing as string ?? "" },
-    { id: "about_coritiba", title: "About Coritiba FC", icon: "🏆", content: content.about_coritiba as string ?? "" },
-    { id: "next_steps", title: "Next Steps & CTA", icon: "🚀", content: content.next_steps as string ?? content.cta as string ?? "" },
-  ].filter(s => s.content);
+    { id: "executive_summary", title: "Executive Summary", icon: "📋", content: pick(content, "executive_summary", "summary") },
+    { id: "company_intelligence", title: "Company Intelligence", icon: "🧠", content: pick(content, "company_intelligence", "analysis") },
+    { id: "sponsorship_strategy", title: "Sponsorship Strategy", icon: "🎯", content: pick(content, "sponsorship_strategy", "strategy") },
+    { id: "activation_plan", title: "Activation Plan", icon: "⚡", content: pick(content, "activation_plan", "activations") },
+    { id: "deliverables", title: "Deliverables & Benefits", icon: "📦", content: pick(content, "deliverables") },
+    { id: "pricing_table", title: "Pricing & Investment", icon: "💰", content: pick(content, "pricing_table", "pricing") },
+    { id: "about_coritiba", title: "About Coritiba FC", icon: "🏆", content: pick(content, "about_coritiba") },
+    { id: "next_steps", title: "Next Steps & CTA", icon: "🚀", content: pick(content, "next_steps", "cta") },
+  ].filter(s => s.content).map(s => ({ ...s, structured: isStructured(...SOURCE_KEYS[s.id]) }));
 
   const company = proposal.companies as Record<string, string> | null;
 
