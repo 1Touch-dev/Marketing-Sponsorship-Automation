@@ -16,9 +16,21 @@ export default async function ThreadsPage() {
     .eq("tenant_id", tenantId)
     .order("last_message_at", { ascending: false });
 
+  // Replies are read from the club mailbox into Emails; this page only lists threads from the older Gmail sync.
+  const since = new Date(Date.now() - 30 * 86_400_000).toISOString();
+  const { count: recentReplies } = await sb
+    .from("emails")
+    .select("id", { count: "exact", head: true })
+    .eq("tenant_id", tenantId)
+    .eq("direction", "inbound")
+    .gte("created_at", since);
+
   return (
     <>
-      <PageHeader title="Email threads" description="Inbound reply tracking (optional Gmail sync — outreach logging is via Pipedrive Activities)." />
+      <PageHeader title="Email threads" description="Threads from the older Gmail sync. New replies from sponsors are read from the club mailbox and listed under Emails." />
+      <Link href="/emails" className="mb-4 block rounded-lg border border-primary/30 bg-primary/5 p-3 text-sm hover:bg-primary/10">
+        {recentReplies ?? 0} sponsor repl{(recentReplies ?? 0) === 1 ? "y" : "ies"} in the last 30 days. Open Emails to read them.
+      </Link>
       {!data || data.length === 0 ? (
         <EmptyState title="No threads yet" description="Threads appear once an outreach email is drafted or sent." />
       ) : (
