@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { MATCH_DATE_MESSAGE, validMatchDate } from "@/lib/matches/validate";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import { recordAudit } from "@/lib/audit/log";
 import { requirePermission } from "@/lib/auth/server-permission";
@@ -29,6 +30,8 @@ export async function PATCH(req: Request, ctx: { params: { id: string } }) {
   if (body.home_away !== undefined) patch.home_away = body.home_away;
   if (body.result !== undefined) patch.result = body.result || null;
   if (body.notes !== undefined) patch.notes = body.notes || null;
+
+  if (body.match_date !== undefined && !validMatchDate(body.match_date)) return NextResponse.json({ error: MATCH_DATE_MESSAGE }, { status: 400 });
 
   const { data, error } = await sb
     .from("matches")

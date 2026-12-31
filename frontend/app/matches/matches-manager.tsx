@@ -186,6 +186,7 @@ export function MatchesManager({
   }
 
   async function deleteMatch(id: string) {
+    if (!window.confirm("Delete this match? Delivery items linked to it will be unlinked from it.")) return;
     setBusy(true);
     try {
       const res = await fetch(`/api/matches/${id}`, { method: "DELETE" });
