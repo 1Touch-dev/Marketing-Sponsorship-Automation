@@ -93,7 +93,6 @@ export default async function PublicProposalViewPage({
   if (isExpired(expiresAt)) {
     return (
       <>
-        <title>Proposta expirada</title>
         <ProposalNotReady reason="expired" clubName={clubName} crestUrl={crestUrl} internalHref={internalViewHref} />
       </>
     );
@@ -104,7 +103,6 @@ export default async function PublicProposalViewPage({
   if (!sponsorMayRead(proposal as { status: string; approved_revision_id?: string | null })) {
     return (
       <>
-        <title>Proposta ainda não disponível</title>
         <ProposalNotReady
           reason="not_approved"
           clubName={clubName}
@@ -208,7 +206,6 @@ export default async function PublicProposalViewPage({
   if (shownProposal.approval_frozen !== true) {
     return (
       <>
-        <title>Proposta ainda não disponível</title>
         <ProposalNotReady
           reason="not_frozen"
           clubName={clubName}
@@ -221,7 +218,6 @@ export default async function PublicProposalViewPage({
 
   return (
     <div className="min-h-screen w-full bg-white pb-44 sm:pb-24 print:pb-0">
-      <title>{p.title} — {company?.company_name ?? clubName}</title>
       {!staff && (
         <ViewTracker proposalId={p.id} token={params.token} variant={ab.trackVariant ?? "A"} />
       )}
