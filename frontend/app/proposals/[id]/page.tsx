@@ -72,7 +72,7 @@ export default async function ProposalDetailPage({ params }: { params: { id: str
 
   const { data: versions } = await sb
     .from("proposal_versions")
-    .select("id, version, title, edit_reason, edited_by, created_at, content, content_md")
+    .select("id, version, edit_reason, edited_by, created_at, content, content_md")
     .eq("proposal_id", proposal.id)
     .eq("tenant_id", tenantId)
     .order("version", { ascending: false });
