@@ -1,3 +1,4 @@
+import { sanitizeContactPatch } from "@/lib/contacts/patch";
 import { NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import { requirePermission } from "@/lib/auth/server-permission";
@@ -28,14 +29,16 @@ export async function PATCH(
   if ("error" in auth) return auth.error;
 
   const sb = supabaseAdmin();
-  const body = await req.json().catch(() => ({}));
+  const parsed = sanitizeContactPatch(await req.json().catch(() => null));
+  if (!parsed.ok) return NextResponse.json({ error: parsed.error }, { status: 400 });
   const { data, error } = await sb
     .from("contacts")
-    .update(body)
+    .update(parsed.update)
     .eq("id", params.id)
     .eq("tenant_id", auth.user.tenant_id)
     .select("*")
     .maybeSingle();
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  if (error) return NextResponse.json({ error: error.message }, { status: error.code === "23505" ? 409 : 500 });
+  if (!data) return NextResponse.json({ error: "Contact not found" }, { status: 404 });
   return NextResponse.json(data);
 }
