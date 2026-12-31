@@ -1,5 +1,6 @@
 "use client";
 
+import { RoleGate } from "@/components/auth/role-gate";
 import { useState, useCallback, useEffect } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -329,6 +330,7 @@ export function CompanyAIAnalysis({
                 {scraping ? <><Loader2 className="h-3 w-3 animate-spin" />{scrapeStatus ?? "Scraping…"}</> : <><Globe className="h-3 w-3" /> Scrape Website</>}
               </Button>
             )}
+            <RoleGate permission="run_intelligence"><>
             <Button variant="outline" size="sm" onClick={runSerp} disabled={serpLoading || loading} className="gap-1.5 text-xs">
               {serpLoading ? <><Loader2 className="h-3 w-3 animate-spin" /> Discovering…</> : <><Search className="h-3 w-3" /> Find Competitors</>}
             </Button>
@@ -340,6 +342,7 @@ export function CompanyAIAnalysis({
                data ? <><RotateCcw className="h-3.5 w-3.5" /> Re-analyze</> :
                <><Sparkles className="h-3.5 w-3.5" /> Run AI Analysis</>}
             </Button>
+            </></RoleGate>
           </div>
         </div>
         {enrichGateBanner ? <div className="mt-2">{enrichGateBanner}</div> : null}
@@ -662,9 +665,11 @@ export function CompanyAIAnalysis({
                       : "No website set — will try to discover domain (website, CRM, Hunter), then Hunter for emails."}
                   </p>
                   {enrichGateBanner}
+                  <RoleGate permission="run_intelligence">
                   <Button size="sm" variant="outline" onClick={runEnrich} disabled={enrichLoading} className="mt-3 gap-1.5 text-blue-600 border-blue-200">
                     {enrichLoading ? <><Loader2 className="h-3 w-3 animate-spin" /> Enriching…</> : <><UserCheck className="h-3 w-3" /> Enrich Contacts</>}
                   </Button>
+                  </RoleGate>
                 </div>
               ) : (() => {
                 const hunter = enrichData.hunter as HunterResult | null;

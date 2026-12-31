@@ -7,6 +7,8 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { longestMatchingHref, moduleForPath } from "@/lib/nav/modules";
 import { useLang, t } from "@/lib/i18n/lang-context";
 import { cn } from "@/lib/utils";
+import { useUserRole } from "@/lib/auth/use-user-role";
+import { can } from "@/lib/auth/roles";
 
 /**
  * Short link row for the old top-level screens of the current work module.
@@ -15,6 +17,7 @@ import { cn } from "@/lib/utils";
 export function ModuleSecondaryNav() {
   const pathname = usePathname();
   const { lang } = useLang();
+  const { role } = useUserRole();
   const navModule = moduleForPath(pathname);
   const scrollerRef = useRef<HTMLElement>(null);
   const [canScrollLeft, setCanScrollLeft] = useState(false);
@@ -71,7 +74,7 @@ export function ModuleSecondaryNav() {
         aria-label={t(navModule.labelKey, lang)}
         className="flex min-w-0 gap-1 overflow-x-auto px-4 py-2 [scrollbar-width:none] sm:px-6 lg:px-10 [&::-webkit-scrollbar]:hidden"
       >
-        {navModule.children.map((child) => {
+        {navModule.children.filter((child) => !child.permission || can(role, child.permission)).map((child) => {
           const active = child.href === activeHref;
           return (
             <Link

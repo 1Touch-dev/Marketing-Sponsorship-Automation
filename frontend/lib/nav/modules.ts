@@ -3,9 +3,13 @@
  * both read this list. Child hrefs are the old top-level screens; URLs
  * themselves do not move.
  */
+import type { Permission } from "@/lib/auth/roles";
+
 export type NavChild = {
   href: string;
   labelKey: string;
+  /** shown only to roles that have this permission */
+  permission?: Permission;
 };
 
 export type NavModule = {
@@ -53,12 +57,12 @@ export const NAV_MODULES: NavModule[] = [
     labelKey: "Estúdio",
     children: [
       { href: "/proposals", labelKey: "Proposals" },
-      { href: "/proposals/new", labelKey: "New Proposal" },
+      { href: "/proposals/new", labelKey: "New Proposal", permission: "create_proposal" },
       { href: "/campaigns", labelKey: "Campaigns" },
-      { href: "/proposals/bulk", labelKey: "Bulk Proposals" },
-      { href: "/campaigns/bulk", labelKey: "Bulk Campaigns" },
+      { href: "/proposals/bulk", labelKey: "Bulk Proposals", permission: "create_proposal" },
+      { href: "/campaigns/bulk", labelKey: "Bulk Campaigns", permission: "create_campaign" },
       { href: "/approvals", labelKey: "Approvals" },
-      { href: "/proposals/bulk-approve", labelKey: "Bulk Approve" },
+      { href: "/proposals/bulk-approve", labelKey: "Bulk Approve", permission: "approve_proposal" },
       { href: "/assets", labelKey: "Asset Library" },
       { href: "/media-generation", labelKey: "AI Image Gen" },
       { href: "/brand-assets", labelKey: "Brand Assets" },
@@ -93,12 +97,12 @@ export const NAV_MODULES: NavModule[] = [
     utility: true,
     children: [
       { href: "/settings", labelKey: "Settings" },
-      { href: "/users", labelKey: "Team & Roles" },
-      { href: "/crm-sync", labelKey: "CRM Sync" },
+      { href: "/users", labelKey: "Team & Roles", permission: "manage_users" },
+      { href: "/crm-sync", labelKey: "CRM Sync", permission: "manage_integrations" },
       { href: "/audit", labelKey: "Audit" },
       { href: "/system", labelKey: "Maintenance" },
       { href: "/reports", labelKey: "Sponsor Reports" },
-      { href: "/settings/team", labelKey: "Team & Roles" },
+      { href: "/settings/team", labelKey: "Team & Roles", permission: "manage_integrations" },
       { href: "/settings/sender-profiles", labelKey: "Sender Profiles" },
       { href: "/settings/email-templates", labelKey: "Email Templates" },
       { href: "/settings/email-flows", labelKey: "Email Templates" },

@@ -9,6 +9,9 @@ import { idempotent } from "@/lib/idempotency";
 export const runtime = "nodejs";
 
 export async function GET() {
+  // The list carries every teammate's email and sender setup: administrators only.
+  const auth = await requirePermission("manage_integrations");
+  if ("error" in auth) return auth.error;
   const sb = supabaseAdmin();
   const tenantId = await resolveTenantId();
   const { data, error } = await sb

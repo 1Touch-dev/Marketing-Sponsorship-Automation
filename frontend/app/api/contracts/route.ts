@@ -32,7 +32,10 @@ async function postHandler(req: NextRequest) {
   if ("error" in auth) return auth.error;
 
   const sb = supabaseAdmin();
-  const body = await req.json();
+  const body = await req.json().catch(() => null);
+  if (!body || (!body.proposal_id && !body.company_id)) {
+    return NextResponse.json({ error: "A contract needs a proposal or a company." }, { status: 400 });
+  }
 
   // Commit the proposal's inventory units before recording the contract, so a
   // last-unit conflict is rejected without leaving a contract row behind.

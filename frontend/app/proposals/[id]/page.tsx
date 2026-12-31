@@ -1,3 +1,5 @@
+import { ScrollToHash } from "@/components/shared/scroll-to-hash";
+import { RoleGate } from "@/components/auth/role-gate";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import { resolveTenantId, getTenantById } from "@/lib/tenants/current";
 import { loadSponsorClaims } from "@/lib/claims/sponsor-claims";
@@ -183,8 +185,10 @@ export default async function ProposalDetailPage({ params }: { params: { id: str
                 <ArrowLeft className="h-3.5 w-3.5" /> All
               </Link>
             </Button>
-            <DuplicateProposalButton proposalId={proposal.id} />
-            <SaveVersionButton proposalId={proposal.id} />
+            <RoleGate permission="edit_proposal">
+              <DuplicateProposalButton proposalId={proposal.id} />
+              <SaveVersionButton proposalId={proposal.id} />
+            </RoleGate>
             <Button asChild variant="outline" size="sm">
               <Link href={`/proposals/${proposal.id}/view`} target="_blank">
                 Landing Page ↗
@@ -207,12 +211,14 @@ export default async function ProposalDetailPage({ params }: { params: { id: str
               </a>
             )}
             <EnhanceProposalButton proposalId={proposal.id} hasIntelligence={hasIntelligenceLayer} />
+            <RoleGate permission="edit_proposal">
             <ProposalShareButton
               proposalId={proposal.id}
               shareToken={p.share_token ?? null}
               sponsorReady={sponsorReady}
               needsFreeze={needsFreeze}
             />
+            </RoleGate>
             {sponsorReady ? (
               <Button asChild variant="outline" size="sm">
                 <a href={`/api/proposals/${proposal.id}/export-pdf`}>
@@ -235,17 +241,19 @@ export default async function ProposalDetailPage({ params }: { params: { id: str
               </Button>
             )}
             {proposal.status === "approved" && (
-              <ConvertToContractButton
+              <RoleGate permission="edit_proposal"><ConvertToContractButton
                 proposalId={proposal.id}
                 proposalTitle={proposal.title}
                 companyId={p.companies?.id ?? null}
-              />
+              /></RoleGate>
             )}
+            <RoleGate permission="edit_proposal">
             <Button asChild size="sm" className="gap-1.5">
               <Link href={`/proposals/${proposal.id}/edit`}>
                 <Edit3 className="h-3.5 w-3.5" /> Edit
               </Link>
             </Button>
+            </RoleGate>
             <StatusBadge status={proposal.status} label={revisionBadgeLabel} />
           </div>
         }
@@ -483,6 +491,7 @@ export default async function ProposalDetailPage({ params }: { params: { id: str
               even when no view was tracked. */}
           {interests.length > 0 && (
             <div id="interest" className="scroll-mt-20">
+              <ScrollToHash />
               <Card>
                 <CardHeader className="pb-3">
                   <CardTitle className="flex items-center gap-2 text-base">

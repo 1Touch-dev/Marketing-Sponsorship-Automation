@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import { useUserRole } from "@/lib/auth/use-user-role";
+import { can } from "@/lib/auth/roles";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toaster";
@@ -82,6 +84,8 @@ export function ApprovalFlowPanel({
 }: ApprovalFlowPanelProps) {
   const router = useRouter();
   const { toast } = useToast();
+  const { role } = useUserRole();
+  const canAct = can(role, "edit_proposal") || can(role, "approve_proposal");
   const [busy, setBusy] = useState<string | null>(null);
 
   const isDraft = proposalStatus === "draft";
@@ -160,7 +164,7 @@ export function ApprovalFlowPanel({
       </div>
 
       {/* Context-sensitive action area */}
-      <div className="px-5 pb-4 space-y-2">
+      <div className={`px-5 pb-4 space-y-2 ${canAct ? "" : "hidden"}`}>
 
         {/* DRAFT — submit for review */}
         {isDraft && (

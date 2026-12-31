@@ -70,7 +70,10 @@ export function ProductDiscoveryClient() {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ product: product.trim(), tiers, auto_save: autoSave }),
       });
-      const d = (await res.json()) as Result & { error?: string };
+      const raw = await res.text();
+      let d: (Result & { error?: string }) | null = null;
+      try { d = raw ? (JSON.parse(raw) as Result & { error?: string }) : null; } catch { d = null; }
+      if (!d) throw new Error(res.ok ? "The search returned no answer." : `The search took too long and was cut off (error ${res.status}). The server may still have finished: check Companies before searching again. Next time use a shorter product description or fewer regions.`);
       if (!res.ok) throw new Error(d.error ?? "Discovery failed");
       setResult(d);
       if (autoSave && d.saved_as_companies > 0) router.refresh();

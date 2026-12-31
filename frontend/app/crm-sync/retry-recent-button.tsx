@@ -1,5 +1,6 @@
 "use client";
 
+import { RoleGate } from "@/components/auth/role-gate";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Loader2, RefreshCw } from "lucide-react";
@@ -41,10 +42,12 @@ export function RetryRecentFailures() {
 
   return (
     <div className="mb-6 space-y-2">
+      <RoleGate permission="manage_integrations">
       <Button type="button" size="sm" variant="outline" onClick={() => void retry()} disabled={loading} className="gap-1.5">
         {loading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
         Retry recent failures
       </Button>
+      </RoleGate>
       {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
       {result && (
         <p className="text-sm text-muted-foreground">

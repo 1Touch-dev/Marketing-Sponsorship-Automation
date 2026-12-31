@@ -39,7 +39,7 @@ function MemberForm({
       bio: String(fd.get("bio") ?? "").trim() || null,
       signature: String(fd.get("signature") ?? "").trim() || null,
       default_sender: fd.get("default_sender") === "on",
-      active: fd.get("active") !== "off",
+      active: fd.get("active") !== null, // an unticked box sends nothing at all
     };
     try {
       const url = isEdit ? `/api/team-members/${String(initialData!.id)}` : "/api/team-members";
