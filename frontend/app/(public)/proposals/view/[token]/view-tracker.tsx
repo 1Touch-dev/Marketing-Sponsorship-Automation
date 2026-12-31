@@ -22,6 +22,8 @@ export function ViewTracker({
   const sentRef = useRef(false);
 
   useEffect(() => {
+    // The server's own PDF export (and other automated browsers) open this page too; that is not a sponsor reading it.
+    if (typeof navigator !== "undefined" && navigator.webdriver) return;
     const visitorKey = getOrCreateVisitorKey();
     const visitorParam = visitorKey ? `&visitor_key=${encodeURIComponent(visitorKey)}` : "";
     fetch(`/api/proposals/${proposalId}/track-view?token=${token}&variant=${variant}${visitorParam}`, { method: "POST" })
