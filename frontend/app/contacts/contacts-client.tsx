@@ -64,6 +64,8 @@ function SourceBadge({ source }: { source: string | null }) {
   );
 }
 
+const CSV_RESULT_KEY = "contacts_csv_import_result";
+
 export function ContactsClient({
   contacts: initial,
   companies,
@@ -85,6 +87,19 @@ export function ContactsClient({
   const [csvImporting, setCsvImporting] = useState(false);
   const [csvResult, setCsvResult] = useState<{ imported: number; errors: string[] } | null>(null);
   const csvInputRef = useRef<HTMLInputElement>(null);
+
+  // The list refresh after an import rebuilds this component, so the result is kept in
+  // sessionStorage and shown again once the page is back.
+  useEffect(() => {
+    try {
+      const saved = window.sessionStorage.getItem(CSV_RESULT_KEY);
+      if (saved) setCsvResult(JSON.parse(saved));
+    } catch { /* ignore */ }
+  }, []);
+  function dismissCsvResult() {
+    setCsvResult(null);
+    try { window.sessionStorage.removeItem(CSV_RESULT_KEY); } catch { /* ignore */ }
+  }
 
   const [form, setForm] = useState({
     company_id: "",
@@ -118,6 +133,7 @@ export function ContactsClient({
     if (!file) return;
     setCsvImporting(true);
     setCsvResult(null);
+    try { window.sessionStorage.removeItem(CSV_RESULT_KEY); } catch { /* ignore */ }
     try {
       const formData = new FormData();
       formData.append("file", file);
@@ -130,6 +146,7 @@ export function ContactsClient({
       const imported = j.imported ?? 0;
       const errors: string[] = j.errors ?? [];
       setCsvResult({ imported, errors });
+      try { window.sessionStorage.setItem(CSV_RESULT_KEY, JSON.stringify({ imported, errors })); } catch { /* ignore */ }
       toast({ variant: "success", title: `Imported ${imported} contact(s)` });
       router.refresh();
     } catch (err) {
@@ -279,7 +296,7 @@ export function ContactsClient({
               </ul>
             )}
           </div>
-          <button onClick={() => setCsvResult(null)} className="flex-shrink-0 opacity-60 hover:opacity-100">
+          <button onClick={dismissCsvResult} className="flex-shrink-0 opacity-60 hover:opacity-100">
             <X className="h-3.5 w-3.5" />
           </button>
         </div>
