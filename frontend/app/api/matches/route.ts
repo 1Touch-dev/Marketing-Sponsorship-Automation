@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { MATCH_DATE_MESSAGE, validMatchDate } from "@/lib/matches/validate";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import { recordAudit } from "@/lib/audit/log";
 import { requirePermission } from "@/lib/auth/server-permission";
@@ -59,6 +60,8 @@ async function postHandler(req: Request) {
   if (!body.match_date || !body.opponent?.trim()) {
     return NextResponse.json({ error: "match_date and opponent are required" }, { status: 400 });
   }
+
+  if (!validMatchDate(body.match_date)) return NextResponse.json({ error: MATCH_DATE_MESSAGE }, { status: 400 });
 
   const { data, error } = await sb
     .from("matches")

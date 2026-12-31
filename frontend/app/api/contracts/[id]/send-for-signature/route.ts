@@ -6,6 +6,7 @@ import { renderUrlToPdf } from "@/lib/proposals/pdf-export";
 import { sendForSignature } from "@/lib/documenso/client";
 import { gateCookieName, signGateToken } from "@/lib/proposals/access-gate";
 import { withViewToken } from "@/lib/proposals/temporary-share";
+import { isExpired } from "@/lib/proposals/expiry";
 import { applySignerEvent } from "@/lib/contracts/signers-store";
 import { userActor } from "@/lib/identity/actor";
 import { frozenGateFailure, loadFrozenRevisions, withFrozen } from "@/lib/proposals/frozen";
@@ -62,7 +63,7 @@ export async function POST(req: Request, ctx: { params: { id: string } }) {
 
   const { data: proposal } = await sb
     .from("proposals")
-    .select("id, title, status, approved_revision_id, share_token, access_gate_enabled")
+    .select("id, title, status, approved_revision_id, share_token, access_gate_enabled, expires_at")
     .eq("id", contract.proposal_id)
     .eq("tenant_id", auth.user.tenant_id)
     .maybeSingle();
@@ -79,6 +80,10 @@ export async function POST(req: Request, ctx: { params: { id: string } }) {
   );
   if (gateErr) {
     return NextResponse.json(gateErr, { status: 409 });
+  }
+
+  if (isExpired((proposal as { expires_at?: string | null }).expires_at)) {
+    return NextResponse.json({ error: "The linked proposal has expired. Clear or move its expiry date before sending the contract for signature." }, { status: 409 });
   }
 
   const gateEnabled = !!(proposal as { access_gate_enabled?: boolean }).access_gate_enabled;

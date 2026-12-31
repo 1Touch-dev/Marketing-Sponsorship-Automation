@@ -1,4 +1,5 @@
 import { createHash } from "crypto";
+import { fetchFollowingSafeRedirects } from "@/lib/media/safe-fetch";
 import { isIP } from "net";
 import sharp from "sharp";
 
@@ -272,24 +273,24 @@ export async function fetchSponsorLogo(url: string): Promise<Buffer> {
   if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
     throw new Error("Sponsor logo URL must use HTTPS or HTTP");
   }
-  const host = parsed.hostname.toLowerCase();
-  const privateIpv4 = /^(127\.|10\.|0\.|169\.254\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(
-    host,
-  );
-  if (
-    host === "localhost" ||
-    host.endsWith(".local") ||
-    privateIpv4 ||
-    (isIP(host) === 6 && (host === "::1" || host.startsWith("fc") || host.startsWith("fd")))
-  ) {
-    throw new Error("Sponsor logo URL cannot target a private network");
-  }
+  const assertAllowed = (u: URL) => {
+    const host = u.hostname.toLowerCase();
+    const privateIpv4 = /^(127\.|10\.|0\.|169\.254\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(host);
+    if (
+      host === "localhost" ||
+      host.endsWith(".local") ||
+      privateIpv4 ||
+      (isIP(host) === 6 && (host === "::1" || host.startsWith("fc") || host.startsWith("fd")))
+    ) {
+      throw new Error("Sponsor logo URL cannot target a private network");
+    }
+  };
 
-  const response = await fetch(parsed, {
-    signal: AbortSignal.timeout(20_000),
-    headers: { "User-Agent": "Coritiba-Sponsorship-Platform/2.0" },
-    redirect: "error",
-  });
+  const response = await fetchFollowingSafeRedirects(
+    parsed,
+    { signal: AbortSignal.timeout(20_000), headers: { "User-Agent": "Coritiba-Sponsorship-Platform/2.0" } },
+    assertAllowed,
+  );
   if (!response.ok) {
     throw new Error(`Sponsor logo fetch failed: HTTP ${response.status}`);
   }

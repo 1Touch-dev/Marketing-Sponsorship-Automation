@@ -1,5 +1,6 @@
 "use client";
 
+import { interestErrorMessage, looksLikeEmail } from "@/lib/proposals/interest-errors";
 import { useState } from "react";
 import { getOrCreateVisitorKey } from "./visitor-key";
 
@@ -35,6 +36,11 @@ export function LeadInterestForm({
       setErrorMsg("Por favor, aceite os termos da LGPD para continuar.");
       return;
     }
+    if (!looksLikeEmail(email)) {
+      setStatus("error");
+      setErrorMsg(interestErrorMessage(400));
+      return;
+    }
     setStatus("loading");
     setErrorMsg("");
     try {
@@ -53,11 +59,16 @@ export function LeadInterestForm({
           ...(variant === "A" || variant === "B" ? { variant } : {}),
         }),
       });
-      if (!res.ok) throw new Error("Erro ao enviar");
+      if (!res.ok) {
+        const retry = Number(res.headers.get("retry-after"));
+        setStatus("error");
+        setErrorMsg(interestErrorMessage(res.status, Number.isFinite(retry) ? retry : null));
+        return;
+      }
       setStatus("success");
     } catch {
       setStatus("error");
-      setErrorMsg("Não foi possível enviar. Tente novamente em instantes.");
+      setErrorMsg(interestErrorMessage(0));
     }
   }
 

@@ -1,6 +1,6 @@
 import Image from "next/image";
 
-export type ProposalNotReadyReason = "not_approved" | "not_frozen";
+export type ProposalNotReadyReason = "not_approved" | "not_frozen" | "expired";
 
 const COPY: Record<
   ProposalNotReadyReason,
@@ -15,6 +15,11 @@ const COPY: Record<
     titlePt: "Proposta ainda não disponível",
     titleEn: "Proposal not ready to share",
     body: "The approved wording has not been frozen yet, so this landing page is not ready to share. No offer content is shown.",
+  },
+  expired: {
+    titlePt: "Esta proposta expirou",
+    titleEn: "This proposal has expired",
+    body: "The date this offer was reserved until has passed, so its content is no longer shown. Please contact the club to ask for an updated proposal.",
   },
 };
 

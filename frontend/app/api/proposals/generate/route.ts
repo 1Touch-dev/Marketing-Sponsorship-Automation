@@ -1,4 +1,5 @@
 import { checkDiscoveryGate, briefPromptBlock, linkBrief } from "@/lib/briefs/store";
+import { packageBlock } from "@/lib/campaigns/package-block";
 import { attachNewProposal } from "@/lib/opportunities/store";
 import { loadVerifiedClaimsBlock } from "@/lib/claims/sponsor-claims";
 import { NextResponse } from "next/server";
@@ -155,7 +156,14 @@ async function postHandler(req: Request) {
     notes: company.notes,
   };
 
+  const { data: packageRows } = await sb
+    .from("campaign_inventory_items")
+    .select("name, quantity, included")
+    .eq("campaign_id", campaign.id)
+    .eq("tenant_id", auth.user.tenant_id);
+
   const campaignCtx = {
+    package_block: packageBlock((packageRows ?? []) as Array<{ name?: string | null; quantity?: number | null; included?: boolean | null }>),
     title: typedCampaign.title,
     summary: (typedCampaign as { summary?: string | null }).summary ?? null,
     activation: (typedCampaign as { activation?: string | null }).activation ?? null,

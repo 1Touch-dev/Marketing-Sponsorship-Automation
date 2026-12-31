@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo, useRef } from "react";
+import { useState, useMemo, useRef, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -75,6 +75,8 @@ export function ContactsClient({
   const { toast } = useToast();
 
   const [contacts, setContacts] = useState<Contact[]>(initial);
+  // router.refresh() brings a new list from the server (imports, edits elsewhere); show it
+  useEffect(() => { setContacts(initial); }, [initial]);
   const [search, setSearch] = useState("");
   const [filterCompany, setFilterCompany] = useState("");
   const [showForm, setShowForm] = useState(false);
@@ -163,13 +165,12 @@ export function ContactsClient({
       // Optimistically add if returned
       if (j.contacts?.[0]) {
         const company = companies.find((c) => c.id === form.company_id);
-        setContacts((prev) => [
-          {
-            ...j.contacts[0],
-            companies: company ? { company_name: company.company_name, industry: null } : null,
-          },
-          ...prev,
-        ]);
+        const saved = {
+          ...j.contacts[0],
+          companies: company ? { company_name: company.company_name, industry: null } : null,
+        };
+        // saving an email that already exists updates that row, so it must not be listed twice
+        setContacts((prev) => [saved, ...prev.filter((c) => c.id !== saved.id)]);
       }
     } catch (e) {
       toast({ variant: "destructive", title: String(e) });

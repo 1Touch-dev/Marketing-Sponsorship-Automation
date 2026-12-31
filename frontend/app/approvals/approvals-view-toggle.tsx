@@ -9,9 +9,10 @@ type Props = {
   items: ApprovalItem[];
   listView: ReactNode;
   campaignBulkHint?: boolean;
+  totals?: Parameters<typeof ApprovalsCardView>[0]["totals"];
 };
 
-export function ApprovalsViewToggle({ items, listView, campaignBulkHint = false }: Props) {
+export function ApprovalsViewToggle({ items, listView, campaignBulkHint = false, totals }: Props) {
   const [mode, setMode] = useState<"list" | "cards">("cards");
 
   return (
@@ -45,7 +46,7 @@ export function ApprovalsViewToggle({ items, listView, campaignBulkHint = false 
         </p>
       )}
 
-      {mode === "list" ? listView : <ApprovalsCardView items={items} />}
+      {mode === "list" ? listView : <ApprovalsCardView items={items} totals={totals} />}
     </>
   );
 }

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { PIPELINE_FORM_STAGES } from "@/lib/pipeline/stages";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import { getCurrentTenant } from "@/lib/tenants/current";
 import { PageHeader } from "@/components/shared/page-header";
@@ -71,7 +72,7 @@ export default async function CompaniesPage({
       });
       q = or ? q.or(or) : q.eq("id", NEVER_MATCH_ID);
     }
-    if (searchParams.industry && !searchParams.q) {
+    if (searchParams.industry) {
       const industry = sanitizeSearchTerm(searchParams.industry);
       if (industry) q = q.ilike("industry", `%${industry}%`);
     }
@@ -182,9 +183,11 @@ export default async function CompaniesPage({
             className="rounded-md border bg-background px-3 py-1.5 text-sm outline-none"
           >
             <option value="">All sizes</option>
+            <option value="startup">Startup</option>
             <option value="small">Small</option>
             <option value="medium">Medium</option>
             <option value="large">Large</option>
+            <option value="enterprise">Enterprise</option>
           </select>
           <select
             name="stage"
@@ -192,11 +195,9 @@ export default async function CompaniesPage({
             className="rounded-md border bg-background px-3 py-1.5 text-sm outline-none"
           >
             <option value="">All pipeline stages</option>
-            <option value="competitor">Competitor</option>
-            <option value="prospect">Prospect</option>
-            <option value="contacted">Contacted</option>
-            <option value="negotiation">Negotiation</option>
-            <option value="closed">Closed</option>
+            {PIPELINE_FORM_STAGES.map((st) => (
+              <option key={st.key} value={st.key}>{st.label}</option>
+            ))}
           </select>
           <select
             name="sort"

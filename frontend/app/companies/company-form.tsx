@@ -1,5 +1,6 @@
 "use client";
 
+import { keyForBody, newKey, type AttemptKey } from "@/lib/idempotency/client-key";
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Input } from "@/components/ui/input";
@@ -26,11 +27,7 @@ export function CompanyForm() {
   const [error, setError] = useState<string | null>(null);
   const [notesLen, setNotesLen] = useState(0);
   const submittingRef = useRef(false);
-  const idempotencyKey = useRef(
-    typeof crypto !== "undefined" && "randomUUID" in crypto
-      ? crypto.randomUUID()
-      : `company-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`,
-  );
+  const attempt = useRef<AttemptKey>({ key: newKey(), body: null });
 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -60,10 +57,12 @@ export function CompanyForm() {
     };
 
     try {
+      const body = JSON.stringify(payload);
+      attempt.current = keyForBody(attempt.current, body);
       const res = await fetch("/api/companies", {
         method: "POST",
-        headers: { "content-type": "application/json", "idempotency-key": idempotencyKey.current },
-        body: JSON.stringify(payload),
+        headers: { "content-type": "application/json", "idempotency-key": attempt.current.key },
+        body,
       });
       if (!res.ok) {
         const j = await res.json().catch(() => ({})) as { error?: string; issues?: Array<{ path?: Array<string | number> }> };

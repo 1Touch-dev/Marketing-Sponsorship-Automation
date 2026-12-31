@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toaster";
@@ -23,6 +23,8 @@ interface ImportSummary {
   errors: number;
 }
 
+const IMPORT_RESULT_KEY = "company-import-last-result";
+
 export function BulkImportButton() {
   const router = useRouter();
   const { toast } = useToast();
@@ -30,6 +32,25 @@ export function BulkImportButton() {
   const [loading, setLoading] = useState(false);
   const [results, setResults] = useState<ImportResult[] | null>(null);
   const [summary, setSummary] = useState<ImportSummary | null>(null);
+
+  // The page refreshes after an import and this button can be rebuilt, which used to drop the list of refused rows.
+  // The last result is kept for the session until the person clears it.
+  useEffect(() => {
+    try {
+      const saved = window.sessionStorage.getItem(IMPORT_RESULT_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved) as { summary: ImportSummary; results: ImportResult[] };
+        setSummary(parsed.summary);
+        setResults(parsed.results);
+      }
+    } catch { /* nothing saved */ }
+  }, []);
+
+  function clearResults() {
+    setResults(null);
+    setSummary(null);
+    try { window.sessionStorage.removeItem(IMPORT_RESULT_KEY); } catch { /* ignore */ }
+  }
 
   async function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -57,12 +78,16 @@ export function BulkImportButton() {
 
       setSummary(json.summary);
       setResults(json.results);
+      try { window.sessionStorage.setItem(IMPORT_RESULT_KEY, JSON.stringify({ summary: json.summary, results: json.results })); } catch { /* ignore */ }
 
       if (json.summary.created > 0) {
         toast({
           variant: "success",
           title: `${json.summary.created} companies imported`,
-          description: json.summary.duplicates ? `${json.summary.duplicates} skipped (duplicates)` : undefined,
+          description: [
+            json.summary.duplicates ? `${json.summary.duplicates} skipped (duplicates)` : null,
+            json.summary.errors ? `${json.summary.errors} row(s) refused, listed below the buttons` : null,
+          ].filter(Boolean).join(". ") || undefined,
         });
         router.refresh();
       } else {
@@ -127,7 +152,7 @@ export function BulkImportButton() {
 
         {results && (
           <button
-            onClick={() => { setResults(null); setSummary(null); }}
+            onClick={clearResults}
             className="text-xs text-muted-foreground hover:text-foreground flex items-center gap-1"
             title="Clear results"
           >

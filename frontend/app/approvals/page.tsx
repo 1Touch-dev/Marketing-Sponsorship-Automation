@@ -426,6 +426,7 @@ export default async function ApprovalsPage({
           items={cardItems}
           listView={listContent}
           campaignBulkHint={typeFilter === "campaigns"}
+          totals={statusFilter ? undefined : { proposal: totalProposalsReal, campaign: totalCampaignsReal, email: totalEmailsReal }}
         />
       )}
     </>

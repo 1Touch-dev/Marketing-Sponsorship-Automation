@@ -6,6 +6,7 @@ import { requirePermission } from "@/lib/auth/server-permission";
 import { resolveTenantId } from "@/lib/tenants/current";
 import { idempotent } from "@/lib/idempotency";
 import { callOwnRoute } from "@/lib/auth/internal-call";
+import { contactIssueMessage, contactKey, mergeIntoExisting } from "@/lib/contacts/merge";
 
 export const runtime = "nodejs";
 
@@ -66,14 +67,24 @@ async function postHandler(req: Request) {
     : contactSchema.safeParse(body);
 
   if (!parsed.success) {
-    return NextResponse.json({ error: "Invalid payload", issues: parsed.error.issues }, { status: 400 });
+    return NextResponse.json({ error: contactIssueMessage(parsed.error.issues), issues: parsed.error.issues }, { status: 400 });
   }
 
-  const contactsToInsert = (
+  const submitted = (
     isBulk
       ? (parsed.data as z.infer<typeof bulkSchema>).contacts
       : [parsed.data as z.infer<typeof contactSchema>]
   ).map((c) => ({ ...c, tenant_id: auth.user.tenant_id }));
+
+  // A contact that already exists keeps the details this request leaves empty.
+  const { data: existingRows } = await sb
+    .from("contacts")
+    .select("*")
+    .eq("tenant_id", auth.user.tenant_id)
+    .in("company_id", [...new Set(submitted.map((c) => c.company_id))])
+    .in("email", submitted.map((c) => c.email));
+  const existingByKey = new Map((existingRows ?? []).map((r) => [contactKey(String(r.company_id), String(r.email)), r as Record<string, unknown>]));
+  const contactsToInsert = submitted.map((c) => mergeIntoExisting(c, existingByKey.get(contactKey(c.company_id, c.email))));
 
   const { data, error } = await sb
     .from("contacts")

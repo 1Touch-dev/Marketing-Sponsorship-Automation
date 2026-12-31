@@ -29,6 +29,8 @@ type Section = {
   isCollapsed?: boolean;
   isSaving?: boolean;
   hasUnsaved?: boolean;
+  // stored as a list or object on the proposal; only written back when the person edits it here
+  structured?: boolean;
 };
 
 type VariantOption = { label: string; text: string; style: string };
@@ -301,7 +303,7 @@ export function ProposalBlockEditor({ proposalId, initialSections, companyName, 
     try {
       const content: Record<string, string> = {};
       for (const s of sections) {
-        if (!s.isHidden) content[s.id] = s.content;
+        if (!s.isHidden && (!s.structured || s.hasUnsaved)) content[s.id] = s.content;
       }
       const sectionOrder = sections.map(s => s.id);
 

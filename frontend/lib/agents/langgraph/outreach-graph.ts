@@ -1,4 +1,5 @@
 import { Annotation, END, START, StateGraph, interrupt } from "@langchain/langgraph";
+import { chooseRecipient, type SavedContact } from "@/lib/agents/recipient";
 import type { AgentMode, AgentResult, AgentStep, SSEEvent } from "../types";
 import { SupabaseCheckpointSaver } from "./postgres-saver";
 
@@ -144,8 +145,10 @@ export function buildOutreachGraph(deps: OutreachDeps, checkpointer: SupabaseChe
     .addNode("draft_email", async (s: S) => {
       const saved = await savedResult(s);
       if (saved.email_id) return { result: saved };
-      const recipient = s.result.recipient_email ?? `contato@${s.result.domain ?? s.domain ?? "empresa.com.br"}`;
-      const out = await step(s, "generate_outreach_email", () => deps.tools.email({ proposal_id: s.result.proposal_id!, recipient_email: recipient, recipient_name: s.result.recipient_name }), (tr) => (tr.success && tr.data.email_id ? {
+      const { data: savedContacts } = await sb.from("contacts").select("email, full_name").eq("tenant_id", s.tenantId).eq("company_id", s.companyId).not("email", "is", null).order("created_at", { ascending: true }).limit(10);
+      const chosen = chooseRecipient({ email: s.result.recipient_email, name: s.result.recipient_name }, (savedContacts ?? []) as SavedContact[], s.result.domain ?? s.domain);
+      const recipient = chosen.email;
+      const out = await step(s, "generate_outreach_email", () => deps.tools.email({ proposal_id: s.result.proposal_id!, recipient_email: recipient, recipient_name: chosen.name ?? s.result.recipient_name }), (tr) => (tr.success && tr.data.email_id ? {
         email_id: tr.data.email_id as string, email_subject: tr.data.subject as string, email_preview: tr.data.preview as string,
         recipient: tr.data.recipient as string, recipient_name: (tr.data.recipient_name as string) ?? undefined,
       } : {}));

@@ -4,7 +4,7 @@ import { CORITIBA_TENANT_ID } from "@/lib/tenants/types";
 import { externalActor } from "@/lib/identity/actor";
 import { recordAudit } from "@/lib/audit/log";
 import { logFingerprint } from "@/lib/identity/privacy";
-import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
+import { checkRateLimit, getClientIp, rateLimitHeaders } from "@/lib/rate-limit";
 import { sharedProposalFor, validateLead } from "@/lib/proposals/share-access";
 import { isMissingMigration } from "@/lib/proposals/revision-store";
 import { logger } from "@/lib/monitoring/logger";
@@ -13,7 +13,7 @@ import { resolveAppUrl } from "@/lib/url";
 
 export async function POST(req: NextRequest, { params }: { params: { id: string } }) {
   const rl = checkRateLimit(`interest:${getClientIp(req)}`, { max: 5, windowMs: 60_000 });
-  if (!rl.ok) return NextResponse.json({ error: rl.message }, { status: 429 });
+  if (!rl.ok) return NextResponse.json({ error: rl.message }, { status: 429, headers: rateLimitHeaders(rl) });
   const body = await req.json().catch(() => ({}));
   const sb = supabaseAdmin();
 

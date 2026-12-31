@@ -21,7 +21,7 @@ const PAGE_SIZE = 50;
 const GROUP_PREVIEW_LIMIT = 8;
 
 const PROPOSAL_STATUSES = [
-  "draft", "under_review", "revision_requested", "approved", "scheduled", "sent", "rejected",
+  "draft", "under_review", "revision_requested", "approved", "scheduled", "sent", "active_contract", "rejected",
 ];
 
 type ProposalRow = {
@@ -64,7 +64,9 @@ export default async function ProposalsPage({
   // as before — just now scoped to one page instead of up to 300 rows.
   function applyFilters<T>(query: T): T {
     let q = query as any; // eslint-disable-line
-    q = q.eq("tenant_id", tenantId).neq("status", "rejected");
+    q = q.eq("tenant_id", tenantId);
+    // rejected proposals are left out unless someone asks for exactly that status
+    if (searchParams.status !== "rejected") q = q.neq("status", "rejected");
     if (searchParams.status) q = q.eq("status", searchParams.status);
     if (searchParams.company) q = q.eq("company_id", searchParams.company);
     if (searchParams.industry) q = q.ilike("companies.industry", `%${searchParams.industry.replace(/[%_]/g, "")}%`);

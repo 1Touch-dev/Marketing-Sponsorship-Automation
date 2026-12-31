@@ -1,4 +1,5 @@
 import { supabaseAdmin } from "@/lib/supabase/server";
+import { isExpired } from "@/lib/proposals/expiry";
 import { getTenantById } from "@/lib/tenants/current";
 import { loadSponsorClaims } from "@/lib/claims/sponsor-claims";
 import { CORITIBA_TENANT_ID } from "@/lib/tenants/types";
@@ -74,6 +75,17 @@ export default async function PublicProposalViewPage({
   const internalViewHref = isClubStaff
     ? `/proposals/${proposal.id}/view${previewV ? `?v=${previewV}` : ""}`
     : null;
+
+  // Past its expiry date the sponsor no longer sees the offer, only a notice (staff keep the internal view).
+  const expiresAt = (proposal as { expires_at?: string | null }).expires_at;
+  if (isExpired(expiresAt)) {
+    return (
+      <>
+        <title>Proposta expirada</title>
+        <ProposalNotReady reason="expired" clubName={clubName} crestUrl={crestUrl} internalHref={internalViewHref} />
+      </>
+    );
+  }
 
   // Only a proposal the club has approved (with frozen wording) is the sponsor's to read. Staff preview lives on the
   // internal view (/proposals/[id]/view); anyone opening a non-ready public link gets a clear not-ready page.

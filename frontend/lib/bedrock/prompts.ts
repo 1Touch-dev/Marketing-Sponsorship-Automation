@@ -325,6 +325,8 @@ export function proposalPrompt(args: {
     summary?: string | null;
     activation?: string | null;
     cta?: string | null;
+    /** The inventory items the club put in the campaign's package (lib/campaigns/package-block.ts). */
+    package_block?: string | null;
   };
   strategy_variant?: string | null;
   /** Phase 4 — defaults to Coritiba for existing call sites. */
@@ -377,6 +379,7 @@ export function proposalPrompt(args: {
       `Campaign: ${args.campaign.title}`,
       args.campaign.summary ? `Campaign concept: ${args.campaign.summary}` : null,
       args.campaign.activation ? `Activation approach: ${args.campaign.activation}` : null,
+      args.campaign.package_block ?? null,
       strategyNote,
       args.buyerBrief ? `\n${args.buyerBrief}\n` : null,
       "",

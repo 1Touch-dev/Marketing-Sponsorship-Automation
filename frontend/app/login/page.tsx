@@ -1,5 +1,6 @@
 "use client";
 
+import { safeReturnPath } from "@/lib/auth/return-path";
 import * as React from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Eye, EyeOff, LogIn, Lock } from "lucide-react";
@@ -86,8 +87,7 @@ export default function LoginPage() {
         return;
       }
 
-      const destination = decodeURIComponent(from);
-      router.replace(destination === "/login" ? "/" : destination);
+      router.replace(safeReturnPath(from));
       router.refresh();
     } catch {
       setError(COPY.network[l]);
