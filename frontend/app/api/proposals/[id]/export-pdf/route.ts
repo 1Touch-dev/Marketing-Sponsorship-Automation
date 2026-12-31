@@ -3,7 +3,8 @@ import { supabaseAdmin } from "@/lib/supabase/server";
 import { requirePermission } from "@/lib/auth/server-permission";
 import { recordAudit } from "@/lib/audit/log";
 import { renderUrlToPdf } from "@/lib/proposals/pdf-export";
-import { randomBytes } from "crypto";
+import { withViewToken } from "@/lib/proposals/temporary-share";
+import { isExpired } from "@/lib/proposals/expiry";
 import { gateCookieName, signGateToken } from "@/lib/proposals/access-gate";
 import { userActor } from "@/lib/identity/actor";
 import { frozenGateFailure, loadFrozenRevisions, withFrozen } from "@/lib/proposals/frozen";
@@ -26,7 +27,7 @@ export async function GET(req: Request, ctx: { params: { id: string } }) {
   const sb = supabaseAdmin();
   const { data: proposal } = await sb
     .from("proposals")
-    .select("id, title, status, approved_revision_id, share_token, access_gate_enabled")
+    .select("id, title, status, approved_revision_id, share_token, access_gate_enabled, expires_at")
     .eq("id", ctx.params.id)
     .eq("tenant_id", auth.user.tenant_id)
     .maybeSingle();
@@ -46,32 +47,34 @@ export async function GET(req: Request, ctx: { params: { id: string } }) {
     return NextResponse.json(gateErr, { status: 409 });
   }
 
-  let shareToken = (proposal as { share_token?: string | null }).share_token;
-  if (!shareToken) {
-    shareToken = randomBytes(24).toString("base64url");
-    await sb.from("proposals").update({ share_token: shareToken } as Record<string, unknown>).eq("id", proposal.id);
+  if (isExpired((proposal as { expires_at?: string | null }).expires_at)) {
+    return NextResponse.json({ error: "This proposal has expired. Clear or move its expiry date before exporting it." }, { status: 409 });
   }
 
-  // Render against localhost — this runs headlessly on the same box, so
-  // there's no reason to route through the public ngrok URL just to loop
-  // back to the same server.
   const port = process.env.PORT || 3000;
-  const internalUrl = `http://localhost:${port}/proposals/view/${shareToken}`;
-
-  // If an NDA/passcode gate (Task 6) is enabled on this proposal, the
-  // headless renderer has no way to pass it interactively — found
-  // live-testing 2026-09-17: the exported "PDF" was just a 1-page capture
-  // of the password prompt. The admin requesting this export is already
-  // authenticated (requirePermission above), so it's correct to bypass
-  // the sponsor-facing gate for this internal render, the same way a
-  // logged-in admin already sees the real proposal everywhere else.
+  // If an NDA/passcode gate (Task 6) is enabled on this proposal, the headless renderer cannot pass it interactively, so
+  // the signed-in admin's export carries the gate cookie. A revoked public link stays revoked: without one, a link exists
+  // only while the PDF is rendered (lib/proposals/temporary-share.ts).
   const gateEnabled = !!(proposal as { access_gate_enabled?: boolean }).access_gate_enabled;
-  const cookies = gateEnabled
-    ? [{ name: gateCookieName(shareToken), value: signGateToken(shareToken), url: internalUrl }]
-    : undefined;
 
   try {
-    const pdf = await renderUrlToPdf(internalUrl, { cookies });
+    const pdf = await withViewToken(
+      (proposal as { share_token?: string | null }).share_token,
+      {
+        set: async (token) => {
+          const { error } = await sb.from("proposals").update({ share_token: token } as Record<string, unknown>).eq("id", proposal.id);
+          if (error) throw new Error(error.message);
+        },
+        clear: async (token) => {
+          await sb.from("proposals").update({ share_token: null } as Record<string, unknown>).eq("id", proposal.id).eq("share_token", token);
+        },
+      },
+      async (token) => {
+        const internalUrl = `http://localhost:${port}/proposals/view/${token}`;
+        const cookies = gateEnabled ? [{ name: gateCookieName(token), value: signGateToken(token), url: internalUrl }] : undefined;
+        return renderUrlToPdf(internalUrl, { cookies });
+      },
+    );
 
     await recordAudit({ actor: userActor(auth.user),
       entity_type: "proposal",
