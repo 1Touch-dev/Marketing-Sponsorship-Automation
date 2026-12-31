@@ -350,7 +350,7 @@ export default function BulkProposalsPage() {
                 <FileText className="h-4 w-4" /> Proposal Configuration
               </CardTitle>
               <CardDescription className="text-xs">
-                Settings applied to all {selectedIds.size} selected companies
+                {selectedIds.size} selected companies. The type, package and objective below are notes for you: each proposal is generated from the company's own brief and saved as Under Review, so check it in the review step before approving.
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-5">
