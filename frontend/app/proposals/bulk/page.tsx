@@ -1,5 +1,6 @@
 "use client";
 
+import { bulkCompanySearchParams, generatedProposalFields } from "@/lib/proposals/bulk-company-search";
 import { useState, useCallback } from "react";
 import { PageHeader } from "@/components/shared/page-header";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -78,9 +79,7 @@ export default function BulkProposalsPage() {
   const searchCompanies = useCallback(async () => {
     setSearchLoading(true);
     try {
-      const params = new URLSearchParams({ limit: "50" });
-      if (companySearch.trim()) params.set("search", companySearch.trim());
-      if (industryFilter.trim()) params.set("industry", industryFilter.trim());
+      const params = bulkCompanySearchParams(companySearch, industryFilter);
       const res = await fetch(`/api/companies?${params.toString()}`);
       if (res.ok) {
         const json = await res.json() as { data?: FoundCompany[] } | FoundCompany[];
@@ -140,12 +139,12 @@ export default function BulkProposalsPage() {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ company_id: company.id }),
         });
-        const data = await res.json() as { data?: { id?: string; title?: string }; error?: string };
+        const data = await res.json() as { data?: { proposal_id?: string; title?: string }; error?: string };
 
         if (res.ok && data.data) {
           setResults(prev => prev.map(r =>
             r.company_id === company.id
-              ? { ...r, status: "done", proposal_id: data.data!.id, proposal_title: data.data!.title }
+              ? { ...r, status: "done", ...generatedProposalFields(data.data) }
               : r
           ));
         } else {

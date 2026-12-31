@@ -3,6 +3,7 @@ import { supabaseAdmin } from "@/lib/supabase/server";
 import { requirePermission } from "@/lib/auth/server-permission";
 import { userActor } from "@/lib/identity/actor";
 import { recordAudit } from "@/lib/audit/log";
+import { manualSnapshotRow } from "@/lib/proposals/manual-snapshot";
 
 export async function POST(req: NextRequest, { params }: { params: { id: string } }) {
   const auth = await requirePermission("edit_proposal");
@@ -22,25 +23,17 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
 
   if (!proposal) return NextResponse.json({ error: "Not found" }, { status: 404 });
 
-  // Save snapshot to proposal_versions
-  const { error } = await sb.from("proposal_versions").insert({
-    tenant_id: auth.user.tenant_id,
-    proposal_id: params.id,
-    version: proposal.version,
-    content_md: proposal.content_md,
-    content: proposal.content,
-    title: proposal.title,
-    edit_reason: reason,
-  });
-
+  // Snapshot the proposal as the next version (see lib/proposals/manual-snapshot.ts), then move the proposal to it
+  const snapshot = manualSnapshotRow(proposal, auth.user.tenant_id, reason);
+  const { error } = await sb.from("proposal_versions").insert(snapshot);
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
 
-  // Bump version on main proposal
-  await sb
+  const { error: bumpError } = await sb
     .from("proposals")
-    .update({ version: proposal.version + 1, updated_at: new Date().toISOString() })
+    .update({ version: snapshot.version, updated_at: new Date().toISOString() })
     .eq("id", params.id)
     .eq("tenant_id", auth.user.tenant_id);
+  if (bumpError) return NextResponse.json({ error: bumpError.message }, { status: 500 });
 
   // Log to audit
   await recordAudit({
@@ -49,8 +42,8 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
     action: "proposal.version_saved",
     entity_type: "proposal",
     entity_id: params.id,
-    metadata: { version: proposal.version, reason },
+    metadata: { version: snapshot.version, reason },
   });
 
-  return NextResponse.json({ ok: true, newVersion: proposal.version + 1 });
+  return NextResponse.json({ ok: true, newVersion: snapshot.version });
 }

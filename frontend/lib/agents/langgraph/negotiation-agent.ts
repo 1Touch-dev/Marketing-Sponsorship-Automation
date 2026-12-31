@@ -50,12 +50,25 @@ const NegotiationState = Annotation.Root({
   error: Annotation<string | null>,
 });
 
+/**
+ * Who the counter-offer is addressed to. A reply we received is stored with the
+ * club mailbox as its `recipient`, so the answer has to go to its `sender`
+ * (the person who wrote to us); for anything else the recipient is the right side.
+ */
+export function replyTargetAddress(email: { recipient: string; sender?: string | null; direction?: string | null }): string {
+  if (email.direction === "inbound" && email.sender) {
+    const match = email.sender.match(/<([^<>\s]+@[^<>\s]+)>/);
+    return (match ? match[1] : email.sender).trim();
+  }
+  return email.recipient;
+}
+
 async function gatherContext(state: typeof NegotiationState.State): Promise<Partial<typeof NegotiationState.State>> {
   const sb = supabaseAdmin();
 
   const { data: email } = await sb
     .from("emails")
-    .select("id, tenant_id, proposal_id, recipient, body_text, reply_classification, reply_summary, companies:proposal_id(companies(company_name))")
+    .select("id, tenant_id, proposal_id, recipient, sender, direction, body_text, reply_classification, reply_summary, companies:proposal_id(companies(company_name))")
     .eq("id", state.emailId)
     .maybeSingle();
 
@@ -96,7 +109,7 @@ async function gatherContext(state: typeof NegotiationState.State): Promise<Part
     tenantId,
     proposalId,
     companyName,
-    recipientEmail: (email as { recipient: string }).recipient,
+    recipientEmail: replyTargetAddress(email as { recipient: string; sender?: string | null; direction?: string | null }),
     replyText: (email as { body_text: string | null }).body_text ?? "",
     replyClassification: (email as { reply_classification: string | null }).reply_classification,
     replySummary: (email as { reply_summary: string | null }).reply_summary,

@@ -9,6 +9,23 @@ import { logger } from "@/lib/monitoring/logger";
 
 const APOLLO_BASE = "https://api.apollo.io/api/v1";
 
+/**
+ * People search. Apollo retired /mixed_people/search for API callers (HTTP 422, sunset 2027-02-16); the replacement takes the
+ * domains as a list and returns a limited profile: first name, an obscured last name, title and whether an email exists.
+ * Emails and full names need Apollo's enrichment (which costs credits), so contact emails keep coming from Hunter.
+ */
+export const APOLLO_PEOPLE_SEARCH_PATH = "/mixed_people/api_search";
+
+export function buildPeopleSearchBody(
+  domain: string,
+  opts: { titles?: string[]; seniorities?: string[]; perPage?: number } = {},
+): Record<string, unknown> {
+  const body: Record<string, unknown> = { q_organization_domains_list: [domain], page: 1, per_page: opts.perPage ?? 15 };
+  if (opts.titles?.length) body.person_titles = opts.titles;
+  if (opts.seniorities?.length) body.person_seniorities = opts.seniorities;
+  return body;
+}
+
 // Sponsorship-relevant titles for decision-maker search (paid plans)
 const SPONSORSHIP_TITLES = [
   "Chief Marketing Officer",
@@ -130,15 +147,9 @@ export async function searchDecisionMakers(
   const cleanDomain = cleanDomainInput(domain);
 
   try {
-    const json = await apolloPost<{ people?: RawApolloPerson[]; pagination?: { total_entries?: number } }>(
-      "/mixed_people/search",
-      {
-        q_organization_domains: cleanDomain,
-        person_titles: SPONSORSHIP_TITLES,
-        person_seniorities: ["c_suite", "vp", "director", "head"],
-        page: 1,
-        per_page: 15,
-      }
+    const json = await apolloPost<{ people?: RawApolloPerson[]; total_entries?: number }>(
+      APOLLO_PEOPLE_SEARCH_PATH,
+      buildPeopleSearchBody(cleanDomain, { titles: SPONSORSHIP_TITLES, seniorities: ["c_suite", "vp", "director", "head"], perPage: 15 }),
     );
 
     const people = (json.people ?? []).map(normalizePerson);
@@ -236,11 +247,7 @@ export async function checkApolloHealth(): Promise<ApolloHealthStatus> {
     // Probe people search availability
     let planLimitation: string | undefined;
     try {
-      await apolloPost("/mixed_people/search", {
-        q_organization_domains: "example.com",
-        page: 1,
-        per_page: 1,
-      });
+      await apolloPost(APOLLO_PEOPLE_SEARCH_PATH, buildPeopleSearchBody("example.com", { perPage: 1 }));
     } catch (err) {
       if (err instanceof ApolloPlanError) {
         planLimitation =
@@ -354,11 +361,11 @@ function normalizeOrganization(raw: RawApolloOrg, domain: string): ApolloOrganiz
   };
 }
 
-function normalizePerson(raw: RawApolloPerson): ApolloPerson {
+export function normalizePerson(raw: RawApolloPerson): ApolloPerson {
   const org = raw.organization ?? raw.account ?? {};
   return {
     id: raw.id ?? null,
-    name: raw.name ?? ([raw.first_name, raw.last_name].filter(Boolean).join(" ") || "Unknown"),
+    name: raw.name ?? ([raw.first_name, raw.last_name ?? raw.last_name_obfuscated].filter(Boolean).join(" ") || "Unknown"),
     title: raw.title ?? null,
     email: raw.email ?? null,
     linkedin_url: raw.linkedin_url ?? null,
@@ -399,11 +406,12 @@ type RawApolloOrg = {
   current_technologies?: Array<string | { name?: string }>;
 };
 
-type RawApolloPerson = {
+export type RawApolloPerson = {
   id?: string;
   name?: string;
   first_name?: string;
   last_name?: string;
+  last_name_obfuscated?: string;
   title?: string;
   email?: string;
   linkedin_url?: string;

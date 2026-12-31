@@ -3,6 +3,7 @@ import { supabaseAdmin } from "@/lib/supabase/server";
 import { requirePermission } from "@/lib/auth/server-permission";
 import { recordAudit } from "@/lib/audit/log";
 import { userActor } from "@/lib/identity/actor";
+import { campaignStatusForDecision } from "@/lib/campaigns/queue-decision";
 
 export const runtime = "nodejs";
 
@@ -13,14 +14,15 @@ export async function PATCH(req: Request, ctx: { params: { id: string } }) {
   const body = await req.json().catch(() => ({}));
   const { status } = body as { status?: string };
 
-  if (!status || !["approved", "rejected"].includes(status)) {
+  const newStatus = campaignStatusForDecision(status);
+  if (!status || !newStatus) {
     return NextResponse.json({ error: "Invalid status" }, { status: 400 });
   }
 
   const sb = supabaseAdmin();
   const { data, error } = await sb
     .from("campaigns")
-    .update({ status })
+    .update({ status: newStatus })
     .eq("id", ctx.params.id)
     .eq("tenant_id", auth.user.tenant_id)
     .select("id, status")
