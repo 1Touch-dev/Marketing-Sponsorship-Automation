@@ -1,5 +1,6 @@
 "use client";
 
+import { RoleGate } from "@/components/auth/role-gate";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Input } from "@/components/ui/input";
@@ -436,7 +437,9 @@ export function InventoryManager({ initialItems }: { initialItems: Item[] }) {
   const [showForm, setShowForm] = useState(false);
   const [editItem, setEditItem] = useState<Item | null>(null);
   const [activeTab, setActiveTab] = useState<"physical" | "digital" | "all">("physical");
-  const [expandedCats, setExpandedCats] = useState<Set<string>>(new Set(Object.keys(PHYSICAL_CATEGORIES)));
+  const [expandedCats, setExpandedCats] = useState<Set<string>>(
+    new Set([...Object.keys(PHYSICAL_CATEGORIES), ...initialItems.map((i) => String(i.category ?? "")).filter((c) => c && !ALL_KNOWN_CATEGORIES.has(c))]),
+  );
   const [filterAvailability, setFilterAvailability] = useState<string>("");
   const [filterCategory, setFilterCategory] = useState<string>("");
   const [filterPriceMin, setFilterPriceMin] = useState<string>("");
@@ -459,6 +462,19 @@ export function InventoryManager({ initialItems }: { initialItems: Item[] }) {
   });
 
   const hasFilters = !!(filterAvailability || filterCategory || filterPriceMin || filterPriceMax || filterSearch);
+
+  const byCategoryEarly = tabItems.reduce<Record<string, Item[]>>((acc, item) => {
+    const cat = (item.category as string) || "other";
+    (acc[cat] = acc[cat] || []).push(item);
+    return acc;
+  }, {});
+  // Items saved under a category the page has no section for (stadium, tickets, press…) still get one.
+  const extraCats = Object.keys(byCategoryEarly).filter((c) => !(c in catMap));
+  const prettyCat = (c: string) => c.replace(/[_-]+/g, " ").replace(/^\w/, (m) => m.toUpperCase());
+  const catEntries: Array<[string, string]> = [
+    ...Object.keys(catMap).map((k): [string, string] => [k, catMap[k]]),
+    ...extraCats.map((k): [string, string] => [k, prettyCat(k)]),
+  ];
 
   const byCategory = tabItems.reduce<Record<string, Item[]>>((acc, item) => {
     const cat = (item.category as string) || "other";
@@ -541,6 +557,7 @@ export function InventoryManager({ initialItems }: { initialItems: Item[] }) {
             </button>
           ))}
         </div>
+        <RoleGate permission="manage_inventory">
         <Button
           size="sm"
           onClick={() => { setEditItem(null); setShowForm(true); document.querySelector("main")?.scrollTo({ top: 0, behavior: "smooth" }); }}
@@ -548,6 +565,7 @@ export function InventoryManager({ initialItems }: { initialItems: Item[] }) {
         >
           <Plus className="h-4 w-4" /> Add Item
         </Button>
+        </RoleGate>
       </div>
 
       {/* Inline Add/Edit Form */}
@@ -562,7 +580,7 @@ export function InventoryManager({ initialItems }: { initialItems: Item[] }) {
       )}
 
       {/* Items by category */}
-      {Object.keys(catMap).map((cat) => {
+      {catEntries.map(([cat, catLabel]) => {
         const catItems = byCategory[cat] || [];
         const isExpanded = expandedCats.has(cat);
         return (
@@ -575,7 +593,7 @@ export function InventoryManager({ initialItems }: { initialItems: Item[] }) {
                 {activeTab === "physical"
                   ? <Package className="h-4 w-4 text-blue-500" />
                   : <Smartphone className="h-4 w-4 text-purple-500" />}
-                <span className="text-sm font-semibold text-slate-700">{catMap[cat]}</span>
+                <span className="text-sm font-semibold text-slate-700">{catLabel}</span>
                 <span className="text-xs bg-slate-100 text-slate-600 rounded-full px-2 py-0.5 font-medium">{catItems.length}</span>
               </div>
               {isExpanded ? <ChevronUp className="h-4 w-4 text-slate-400" /> : <ChevronDown className="h-4 w-4 text-slate-400" />}
@@ -596,7 +614,7 @@ export function InventoryManager({ initialItems }: { initialItems: Item[] }) {
                   </div>
                 ) : (
                   <div className="px-4 py-6 text-center">
-                    <p className="text-sm text-muted-foreground">No {catMap[cat]} items yet</p>
+                    <p className="text-sm text-muted-foreground">No {catLabel} items yet</p>
                     <button
                       onClick={() => { setEditItem(null); setShowForm(true); }}
                       className="mt-2 text-xs text-primary hover:underline flex items-center gap-1 mx-auto"
