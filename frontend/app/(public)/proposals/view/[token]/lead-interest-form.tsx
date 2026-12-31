@@ -87,7 +87,7 @@ export function LeadInterestForm({
   }
 
   return (
-    <section id="interesse" className="py-12 border-t border-slate-100">
+    <section id="interesse" className="py-12 border-t border-slate-100 print:hidden">
       <div className="max-w-5xl mx-auto px-6 sm:px-8">
         <div className="rounded-2xl bg-white border border-slate-200 shadow-sm p-8 sm:p-10">
           {/* Header */}
